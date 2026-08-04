@@ -1,0 +1,6 @@
+[submodule "odecs"]
+	path = odecs
+	url = https://github.com/NateTheGreatt/odecs
+[submodule "odin-imgui"]
+	path = odin-imgui
+	url = https://gitlab.com/L-4/odin-imgui
