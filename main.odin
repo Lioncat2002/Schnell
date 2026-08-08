@@ -6,7 +6,7 @@ import "core:math/linalg"
 import gl "vendor:OpenGL"
 import "vendor:glfw"
 
-import "../game"
+import "game"
 import "src"
 
 app: game.App

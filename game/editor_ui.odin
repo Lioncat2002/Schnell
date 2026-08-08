@@ -1,0 +1,103 @@
+package game
+import im "../odin-imgui"
+import "../odin-imgui/imgui_impl_glfw"
+import "../odin-imgui/imgui_impl_opengl3"
+import "../src/components"
+import ecs "../odecs/src"
+import "core:fmt"
+
+ui_state: struct {
+    selected_entity: ecs.EntityID, // or whatever your ECS's handle type is
+    has_selection: bool,
+}
+
+ui_init::proc(){
+    im.CHECKVERSION()
+	im.CreateContext()
+	io := im.GetIO()
+	io.ConfigFlags += {.NavEnableKeyboard, .NavEnableGamepad}
+	io.ConfigFlags += {.DockingEnable}
+}
+
+ui_update::proc(){
+
+}
+
+draw_hierarchy_panel :: proc(app: ^App) {
+    im.Begin("Hierarchy")
+    defer im.End()
+
+    for arch in ecs.query(app.world, {components.Position}) {
+        //entities := ecs.get_table(app.world, arch,{}) // however your ECS exposes entity IDs per archetype
+        for i in 0..<len(arch.entities) {
+            e := arch.entities[i]
+            label := fmt.ctprintf("Entity %d", e)
+            is_selected := ui_state.has_selection && ui_state.selected_entity == e
+            if im.Selectable(label, is_selected) {
+                ui_state.selected_entity = e
+                ui_state.has_selection = true
+            }
+        }
+    }
+}
+
+draw_inspector_panel :: proc(app: ^App) {
+    im.Begin("Inspector")
+    defer im.End()
+
+    if !ui_state.has_selection {
+        im.Text("No entity selected")
+        return
+    }
+
+    target := ui_state.selected_entity
+
+    for arch in ecs.query(app.world, {components.Position}) {
+        for i in 0..<len(arch.entities) {
+            if arch.entities[i] != target do continue
+
+            im.Text("Entity %d", target)
+            im.Separator()
+
+            positions := ecs.get_table(app.world, arch, components.Position)
+            v := [3]f32{positions[i].x, positions[i].y, positions[i].z}
+            if im.DragFloat3("Position", &v, 0.1) {
+                positions[i].x = v.x
+                positions[i].y = v.y
+                positions[i].z = v.z
+            }
+
+            return // found and drawn, stop searching other archetypes
+        }
+    }
+}
+
+draw_stats_panel :: proc(app: ^App) {
+    im.Begin("Stats")
+    defer im.End()
+
+    im.Text("FPS: %.1f", 1.0 / app.dt)
+    im.Text("Camera pos: (%.1f, %.1f, %.1f)", app.camera.position.x, app.camera.position.y, app.camera.position.z)
+	for arch in ecs.query(app.world, {components.Position}){
+		im.Text("Entity count: %d", len(arch.entities))
+	}
+    
+}
+
+
+
+ui_draw::proc(app: ^App){
+    imgui_impl_opengl3.NewFrame()
+	imgui_impl_glfw.NewFrame()
+	im.NewFrame()
+    im.DockSpaceOverViewport(0, im.GetMainViewport(),{.PassthruCentralNode})
+
+	//im.Begin("Inspector", nil, {.AlwaysAutoResize})
+	//im.SliderFloat("Camera Speed", &app.camera.speed, 0.1, 20.0)
+	draw_hierarchy_panel(app)
+	draw_inspector_panel(app)
+	draw_stats_panel(app)
+
+	im.Render()
+	imgui_impl_opengl3.RenderDrawData(im.GetDrawData())
+}
