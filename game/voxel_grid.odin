@@ -1,6 +1,6 @@
 package game
 
-BlockID :: enum u8 { Air = 0, Grass, Dirt }
+BlockID :: enum u8 { Air = 0, Grass, Dirt, Sand, Stone, Water }
 
 VoxelGrid :: struct {
     width, height, depth: int, // X, Y, Z sizes

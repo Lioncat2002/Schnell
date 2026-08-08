@@ -9,6 +9,9 @@ block_color :: proc(id: BlockID) -> [3]f32 {
     switch id {
     case .Grass: return {0.463, 0.722, 0.275}
     case .Dirt:  return {0.45, 0.28, 0.13}
+    case .Sand:  return {0.9, 0.8, 0.6}
+    case .Stone: return {0.5, 0.5, 0.5}
+    case .Water: return {0.2, 0.4, 0.8}
     case .Air:   return {0,0,0}
     }
     return {1,0,1}
