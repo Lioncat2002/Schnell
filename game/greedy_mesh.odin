@@ -13,6 +13,7 @@ block_color :: proc(id: BlockID) -> [3]f32 {
     case .Stone: return {0.5, 0.5, 0.5}
     case .Water: return {0.2, 0.4, 0.8}
     case .Air:   return {0,0,0}
+    case .Snow:  return {1,1,1}
     }
     return {1,0,1}
 }

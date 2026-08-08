@@ -21,7 +21,7 @@ Camera :: struct {
 camera_init :: proc(aspect: f32, handle: glfw.WindowHandle) -> Camera {
 	c := Camera {
 		window_handle = handle,
-		position      = {512, 25, 512},
+		position      = {256, 25, 256},
 		target        = {0, 0, 0},
 		up            = {0, 1, 0},
 		yaw           = -90,

@@ -42,7 +42,7 @@ game_init :: proc(app: ^App) {
 
 	app.camera = src.camera_init(app.width / app.height, app.window_handle)
 
-	grid := voxel_grid_from_heightmap(1024, 1024, 5)
+	grid := voxel_grid_from_heightmap_biomed(512, 512, 4)
 	mesh := greedy_mesh_volume(grid)
 
 	terrain_model := src.model_init(mesh.vertices, mesh.indices)
