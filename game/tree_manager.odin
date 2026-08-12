@@ -118,6 +118,10 @@ place_trees::proc(app: ^App, grid: ^VoxelGrid,count: int) {
 
         y:=voxel_get_floor(grid^, x, z)
 
+        if voxel_grid_get(grid^, x, y-1, z) != .Grass {
+            continue // only place trees on grass
+        }
+
         tree_pos := [3]f32{f32(x), f32(y), f32(z)}
         tree_mesh := load_gltf_mesh("game\\res\\tree_v2.glb")
 

@@ -57,7 +57,7 @@ game_init :: proc(app: ^App) {
 		fmt.println("Message: ", e.message)
 	})
 
-	//place_trees(app, &grid, 500)
+	place_trees(app, &grid, 500)
 
     ui_init()
 	//io.ConfigFlags += {.ViewportsEnable}
