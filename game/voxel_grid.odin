@@ -63,7 +63,7 @@ voxel_grid_from_heightmap_biomed :: proc(width, depth, max_height: int, seed, te
         for z in 0..<depth {
             temp := get_temperature(x, z, temp_seed)
             moisture := get_moisture(x, z, moisture_seed)
-            biome := classify_biome(temp, moisture)  //get_biome(x, z)
+            biome := get_biome(x,z, seed)//classify_biome(temp, moisture)  //get_biome(x, z)
 
             n := fbm_noise_2d(f64(x), f64(z), 4, i64(seed))
             base_h := int((f32(n) + 1) * 0.5 * f32(max_height)) + 1

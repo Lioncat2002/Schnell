@@ -85,10 +85,8 @@ draw_stats_panel :: proc(app: ^App) {
     im.SliderFloat("Camera Speed", &app.camera.speed, 0.1, 20.0)
     prev_seed := app.seed
     im.SliderInt("Seed", &app.seed, 0, 1000)
-    im.SliderInt("Temperature Seed", &app.temp_seed, 0, 1000)
-    im.SliderInt("Moisture Seed", &app.moisture_seed, 0, 1000)
 
-    if im.Button("Switch Noise") {
+    if prev_seed != app.seed {
         src.signal_emit(&app.noise_switch_event, NoiseSwitchEvent{"Noise switch button clicked!", app})
     }
     
