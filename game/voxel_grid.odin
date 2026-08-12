@@ -56,16 +56,16 @@ voxel_grid_from_heightmap :: proc(width, depth, max_height: int) -> VoxelGrid {
     return g
 }
 
-voxel_grid_from_heightmap_biomed :: proc(width, depth, max_height: int) -> VoxelGrid {
+voxel_grid_from_heightmap_biomed :: proc(width, depth, max_height: int, seed, temp_seed, moisture_seed: int) -> VoxelGrid {
     g := voxel_grid_init(width, max_height, depth)
 
     for x in 0..<width {
         for z in 0..<depth {
-            temp := get_temperature(x, z)
-            moisture := get_moisture(x, z)
-            biome := classify_biome(temp, moisture)
+            temp := get_temperature(x, z, temp_seed)
+            moisture := get_moisture(x, z, moisture_seed)
+            biome := classify_biome(temp, moisture)  //get_biome(x, z)
 
-            n := fbm_noise_2d(f64(x), f64(z), 4, 1)
+            n := fbm_noise_2d(f64(x), f64(z), 4, i64(seed))
             base_h := int((f32(n) + 1) * 0.5 * f32(max_height)) + 1
 
             // biomes can also modify HEIGHT, not just block type

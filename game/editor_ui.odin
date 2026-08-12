@@ -1,4 +1,5 @@
 package game
+import "../src"
 import im "../odin-imgui"
 import "../odin-imgui/imgui_impl_glfw"
 import "../odin-imgui/imgui_impl_opengl3"
@@ -71,7 +72,6 @@ draw_inspector_panel :: proc(app: ^App) {
         }
     }
 }
-
 draw_stats_panel :: proc(app: ^App) {
     im.Begin("Stats")
     defer im.End()
@@ -81,6 +81,16 @@ draw_stats_panel :: proc(app: ^App) {
 	for arch in ecs.query(app.world, {components.Position}){
 		im.Text("Entity count: %d", len(arch.entities))
 	}
+
+    im.SliderFloat("Camera Speed", &app.camera.speed, 0.1, 20.0)
+    prev_seed := app.seed
+    im.SliderInt("Seed", &app.seed, 0, 1000)
+    im.SliderInt("Temperature Seed", &app.temp_seed, 0, 1000)
+    im.SliderInt("Moisture Seed", &app.moisture_seed, 0, 1000)
+
+    if im.Button("Switch Noise") {
+        src.signal_emit(&app.noise_switch_event, NoiseSwitchEvent{"Noise switch button clicked!", app})
+    }
     
 }
 

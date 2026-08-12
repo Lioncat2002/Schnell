@@ -22,7 +22,15 @@ App :: struct {
 	height:         f32,
 	window_handle:  glfw.WindowHandle,
 	color:          src.Color,
-	event:          src.Signal(TestEvent),
+	noise_switch_event:          src.Signal(NoiseSwitchEvent),
+	seed:		   i32,
+	temp_seed:	   i32,
+	moisture_seed:	   i32,
+}
+
+NoiseSwitchEvent :: struct{
+	message: string,
+	app: ^App,
 }
 TestEvent :: struct {
 	message: string,
@@ -42,22 +50,29 @@ game_init :: proc(app: ^App) {
 
 	app.camera = src.camera_init(app.width / app.height, app.window_handle)
 
-	grid := voxel_grid_from_heightmap_biomed(512, 512, 4)
-	mesh := greedy_mesh_volume(grid)
-
-	terrain_model := src.model_init(mesh.vertices, mesh.indices)
-
-	model := components.Model{terrain_model}
-
-	ecs.add_entity(app.world, components.Position{0, 0, 0}, model)
+	
 
 	app.color = src.Color{0.5, 0.8, 0.98, 1}
 
-	src.signal_connect(&app.event, proc(e: TestEvent) {
+	src.signal_connect(&app.noise_switch_event, proc(e: NoiseSwitchEvent) {
+		for arch in ecs.query(e.app.world, {components.Position}){
+			for i in 0..<len(arch.entities){
+				ecs.remove_entity(e.app.world, arch.entities[i])
+			}
+		}
+		grid := voxel_grid_from_heightmap_biomed(512, 512, 4, int(e.app.seed), int(e.app.temp_seed), int(e.app.moisture_seed))
+		mesh := greedy_mesh_volume(grid)
+
+		terrain_model := src.model_init(mesh.vertices, mesh.indices)
+
+		model := components.Model{terrain_model}
+
+		ecs.add_entity(e.app.world, components.Position{0, 0, 0}, model)
+		place_trees(e.app, &grid, 2048)
 		fmt.println("Message: ", e.message)
 	})
 
-	place_trees(app, &grid, 500)
+	
 
     ui_init()
 	//io.ConfigFlags += {.ViewportsEnable}
