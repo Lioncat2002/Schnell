@@ -68,11 +68,11 @@ game_init :: proc(app: ^App) {
 		model := components.Model{terrain_model}
 
 		ecs.add_entity(e.app.world, components.Position{0, 0, 0}, model)
-		place_trees(e.app, &grid, 2048)
+		place_trees(e.app, &grid, 10000)
 		fmt.println("Message: ", e.message)
 	})
 
-	
+	src.signal_emit(&app.noise_switch_event, NoiseSwitchEvent{"Noise switch button clicked!", app})
 
     ui_init()
 	//io.ConfigFlags += {.ViewportsEnable}
@@ -115,11 +115,11 @@ game_draw :: proc(app: ^App) {
 			model_mat := linalg.matrix4_translate(
 				[3]f32{positions[i].x, positions[i].y, positions[i].z},
 			)
-			src.shader_load_uniform_matrix(app.outline_shader, "uModel", model_mat)
-			src.model_draw(models[i].value)
+			//src.shader_load_uniform_matrix(app.outline_shader, "uModel", model_mat)
+			src.model_draw(models[i].value, model_mat, app.outline_shader)
 		}
 	}
-
+	src.renderer_flush()
 	src.cull_face(src.FACE_BACK) // restore normal culling
 
 	// Post Processing Outline Pass End
@@ -145,8 +145,8 @@ game_draw :: proc(app: ^App) {
 			model_mat := linalg.matrix4_translate(
 				[3]f32{positions[i].x, positions[i].y, positions[i].z},
 			)
-			src.shader_load_uniform_matrix(app.shader, "uModel", model_mat)
-			src.model_draw(models[i].value)
+			//src.shader_load_uniform_matrix(app.shader, "uModel", model_mat)
+			src.model_draw(models[i].value, model_mat, app.shader)	
 		}
 	}
 	// Normal Pass End

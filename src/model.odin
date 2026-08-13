@@ -8,6 +8,7 @@ Model::struct{
     index_count: i32,
 }
 
+
 model_init :: proc(vertices: [dynamic]f32, indices: [dynamic]u32) -> Model {
     m := Model{}
     m.index_count = i32(len(indices))
@@ -33,7 +34,8 @@ model_init :: proc(vertices: [dynamic]f32, indices: [dynamic]u32) -> Model {
     return m
 }
 
-model_draw :: proc(m: Model){
-    gl.BindVertexArray(m.VAO)
-    gl.DrawElements(gl.TRIANGLES, m.index_count, gl.UNSIGNED_INT, nil)
+model_draw :: proc(m: Model, transform: matrix[4,4]f32, shader: Shader) {
+    append(&commands, RenderCommand{m, transform, shader})
+    //gl.BindVertexArray(m.VAO)
+    //gl.DrawElements(gl.TRIANGLES, m.index_count, gl.UNSIGNED_INT, nil)
 }
