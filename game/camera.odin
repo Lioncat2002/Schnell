@@ -19,4 +19,6 @@ camera_update :: proc(camera: ^src.Camera, dt: f32) {
 	if input.is_key_down(camera.window_handle, input.KEY_LEFT_CONTROL) do camera.position.y -= speed
 	if input.is_key_down(camera.window_handle, input.KEY_Q) do camera.yaw -= speed * 10
 	if input.is_key_down(camera.window_handle, input.KEY_E) do camera.yaw += speed * 10
+
+    src.camera_update_front(camera)
 }

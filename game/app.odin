@@ -32,9 +32,7 @@ NoiseSwitchEvent :: struct{
 	message: string,
 	app: ^App,
 }
-TestEvent :: struct {
-	message: string,
-}
+
 game_init :: proc(app: ^App) {
 	app.world = ecs.create_world()
 
@@ -90,9 +88,6 @@ game_init :: proc(app: ^App) {
 
 game_update :: proc(app: ^App) {
 	camera_update(&app.camera, app.dt)
-	src.camera_update_front(&app.camera)
-
-	//src.signal_emit(&app.event, TestEvent{"Hello, world!"})
 }
 
 game_draw :: proc(app: ^App) {
@@ -119,6 +114,7 @@ game_draw :: proc(app: ^App) {
 			src.model_draw(models[i].value, model_mat, app.outline_shader)
 		}
 	}
+
 	src.renderer_flush()
 	src.cull_face(src.FACE_BACK) // restore normal culling
 
@@ -130,8 +126,7 @@ game_draw :: proc(app: ^App) {
 	// per-frame, not per-object (view/proj are the same for all draws):
 	src.shader_load_uniform_matrix(app.shader, "uView", view)
 	src.shader_load_uniform_matrix(app.shader, "uProjection", proj)
-
-	// set once (or whenever light changes), rarely per-frame:
+	// lighting uniforms
 	src.shader_load_uniform_vec3(app.shader, "uLightDir", linalg.normalize([3]f32{0.1, -1.0, 0.1}))
 	src.shader_load_uniform_vec3(app.shader, "uLightColor", {1.0, 1.0, 1.0})
 	src.shader_load_uniform_vec3(app.shader, "uAmbientColor", {0.35, 0.35, 0.4})
