@@ -1,4 +1,4 @@
-package src
+package input
 
 import "vendor:glfw"
 

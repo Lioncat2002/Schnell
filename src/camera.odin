@@ -48,23 +48,6 @@ camera_update_front :: proc(c: ^Camera) {
 	)
 }
 
-camera_update :: proc(camera: ^Camera, dt: f32) {
-	speed := camera.speed * dt
-
-	forward := linalg.normalize([3]f32{camera.front.x, 0, camera.front.z})
-	right := linalg.normalize(linalg.cross(forward, camera.up))
-
-	if is_key_down(camera.window_handle, glfw.KEY_W) do camera.position += forward * speed
-	if is_key_down(camera.window_handle, glfw.KEY_S) do camera.position -= forward * speed
-	if is_key_down(camera.window_handle, glfw.KEY_A) do camera.position -= right * speed
-	if is_key_down(camera.window_handle, glfw.KEY_D) do camera.position += right * speed
-	if is_key_down(camera.window_handle, glfw.KEY_SPACE) do camera.position.y += speed
-	if is_key_down(camera.window_handle, glfw.KEY_LEFT_CONTROL) do camera.position.y -= speed
-	if is_key_down(camera.window_handle, glfw.KEY_Q) do camera.yaw -= speed * 10
-	if is_key_down(camera.window_handle, glfw.KEY_E) do camera.yaw += speed * 10
-	// if is_key_down(camera.window_handle, glfw.KEY_UP) do camera.pitch +=  speed*10
-	// if is_key_down(camera.window_handle, glfw.KEY_DOWN) do camera.pitch -=  speed*10
-}
 
 camera_view :: proc(c: Camera) -> matrix[4, 4]f32 {
 	return linalg.matrix4_look_at(c.position, c.position + c.front, c.up)

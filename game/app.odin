@@ -68,7 +68,7 @@ game_init :: proc(app: ^App) {
 		model := components.Model{terrain_model}
 
 		ecs.add_entity(e.app.world, components.Position{0, 0, 0}, model)
-		place_trees(e.app, &grid, 10000)
+		place_trees(e.app, &grid, 5000)
 		fmt.println("Message: ", e.message)
 	})
 
@@ -89,7 +89,7 @@ game_init :: proc(app: ^App) {
 }
 
 game_update :: proc(app: ^App) {
-	src.camera_update(&app.camera, app.dt)
+	camera_update(&app.camera, app.dt)
 	src.camera_update_front(&app.camera)
 
 	//src.signal_emit(&app.event, TestEvent{"Hello, world!"})
