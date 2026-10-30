@@ -1,24 +1,39 @@
 package game
 
-import "core:math/linalg"
+import "core:math"
 import "../src"
-import "../src/input"
-import "vendor:glfw"
+import im "../odin-imgui"
 
-camera_update :: proc(camera: ^src.Camera, dt: f32) {
-	speed := camera.speed * dt
+// isometric-angle camera following the player. the angle is fixed for players (only editable from
+// the Stats panel); the mouse wheel moves the camera closer or further away
+ISO_YAW   :: 45.0
+ISO_PITCH :: -35.264 // classic isometric: atan(1/sqrt(2))
 
-	forward := linalg.normalize([3]f32{camera.front.x, 0, camera.front.z})
-	right := linalg.normalize(linalg.cross(forward, camera.up))
+orbit: struct {
+	distance: f32,
+}
 
-	if input.is_key_down(camera.window_handle, input.KEY_W) do camera.position += forward * speed
-	if input.is_key_down(camera.window_handle, input.KEY_S) do camera.position -= forward * speed
-	if input.is_key_down(camera.window_handle, input.KEY_A) do camera.position -= right * speed
-	if input.is_key_down(camera.window_handle, input.KEY_D) do camera.position += right * speed
-	if input.is_key_down(camera.window_handle, input.KEY_SPACE) do camera.position.y += speed
-	if input.is_key_down(camera.window_handle, input.KEY_LEFT_CONTROL) do camera.position.y -= speed
-	if input.is_key_down(camera.window_handle, input.KEY_Q) do camera.yaw -= speed * 10
-	if input.is_key_down(camera.window_handle, input.KEY_E) do camera.yaw += speed * 10
+camera_init_isometric :: proc(camera: ^src.Camera) {
+	camera.yaw = ISO_YAW
+	camera.pitch = ISO_PITCH
+	orbit.distance = 20
+}
 
-    src.camera_update_front(camera)
+camera_update :: proc(app: ^App) {
+	camera := &app.camera
+
+	io := im.GetIO()
+	if !io.WantCaptureMouse {
+		orbit.distance = clamp(orbit.distance - io.MouseWheel, 3, 60)
+	}
+
+	src.camera_update_front(camera)
+
+	// sit behind the player, looking at the middle of the cube
+	target := app.player.position + {0, PLAYER_SIZE * 0.5, 0}
+	camera.position = target - camera.front * orbit.distance
+
+	// keep the camera above the ground
+	ground := f32(voxel_get_floor(app.grid, int(math.floor(camera.position.x)), int(math.floor(camera.position.z))))
+	camera.position.y = max(camera.position.y, ground + 0.3)
 }

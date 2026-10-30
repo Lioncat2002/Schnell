@@ -7,6 +7,11 @@ uniform vec3 uLightDir;    // direction light is traveling, e.g. normalize({-0.3
 uniform vec3 uLightColor;  // e.g. {1.0, 1.0, 0.95}
 uniform vec3 uAmbientColor; // e.g. {0.3, 0.3, 0.35}
 
+uniform vec3 uFogColor;
+uniform vec3 uFogCenter;   // fog is measured horizontally from here (the player)
+uniform float uFogStart;
+uniform float uFogEnd;
+
 out vec4 FragColor;
 
 void main() {
@@ -17,5 +22,8 @@ void main() {
     vec3 diffuse = diff * uLightColor;
 
     vec3 result = (ambient + diffuse) * vColor;
-    FragColor = vec4(result, 1.0);
+
+    float dist = length(vFragPos.xz - uFogCenter.xz);
+    float fog = smoothstep(uFogStart, uFogEnd, dist);
+    FragColor = vec4(mix(result, uFogColor, fog), 1.0);
 }

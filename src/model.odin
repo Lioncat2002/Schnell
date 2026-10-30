@@ -34,6 +34,13 @@ model_init :: proc(vertices: [dynamic]f32, indices: [dynamic]u32) -> Model {
     return m
 }
 
+model_destroy :: proc(m: ^Model) {
+    gl.DeleteBuffers(1, &m.VBO)
+    gl.DeleteBuffers(1, &m.EBO)
+    gl.DeleteVertexArrays(1, &m.VAO)
+    m^ = {}
+}
+
 model_draw :: proc(m: Model, transform: matrix[4,4]f32, shader: Shader) {
     append(&commands, RenderCommand{m, transform, shader})
     //gl.BindVertexArray(m.VAO)

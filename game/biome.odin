@@ -39,7 +39,7 @@ biome_id_by_nearest_cell :: proc(x, z: f32, seed: int, biome_count: int) -> int 
 }
 
 get_biome :: proc(x, z: int, seed: int) -> BiomeType {
-    cell_size :: 40.0 // world units per Worley cell — controls biome region size
+    cell_size :: 110.0 // world units per Worley cell — controls biome region size
     region_id := biome_id_by_nearest_cell(f32(x) / cell_size, f32(z) / cell_size, seed, 5)
 
     switch region_id {

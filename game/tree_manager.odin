@@ -118,15 +118,43 @@ place_trees::proc(app: ^App, grid: ^VoxelGrid,count: int) {
 
         y:=voxel_get_floor(grid^, x, z)
 
-        if voxel_grid_get(grid^, x, y-1, z) != .Grass {
-            continue // only place trees on grass
+        biome := get_biome(x, z, int(app.seed))
+        if voxel_grid_get(grid^, x, y-1, z) != surface_block_for_biome(biome) {
+            continue // not on water or boulders
         }
 
-        tree_pos := [3]f32{f32(x), f32(y), f32(z)}
-        tree_mesh := load_gltf_mesh("game\\res\\tree_v2.glb")
+        type, ok := tree_type_for_biome(biome)
+        if !ok {
+            continue
+        }
 
-        tree_model := src.model_init(tree_mesh.vertices, tree_mesh.indices)
-        model:= components.Model{tree_model}
-        ecs.add_entity(app.world, components.Position{tree_pos.x, tree_pos.y, tree_pos.z}, model, game_components.Tree{})
+        // trees share the pre-generated models from tree_models_init
+        variant := rand.int_max(TREE_VARIANTS)
+        tree_pos := [3]f32{f32(x) + 0.5, f32(y), f32(z) + 0.5} // centered on the block
+        model:= components.Model{tree_models[type][variant]}
+        ecs.add_entity(app.world, components.Position{tree_pos.x, tree_pos.y, tree_pos.z}, model, game_components.Tree{type, variant})
     }
+}
+
+TREE_ATTEMPTS :: 20000
+
+// picks a tree type for the biome; ok=false leaves the spot empty, which sets per-biome density
+tree_type_for_biome :: proc(biome: BiomeType) -> (type: TreeType, ok: bool) {
+    r := rand.float32()
+    switch biome {
+    case .Forest: // dense
+        if r < 0.40 do return .Oak, true
+        if r < 0.65 do return .Birch, true
+        if r < 0.80 do return .Pine, true
+    case .Plains: // scattered
+        if r < 0.03 do return .Oak, true
+        if r < 0.05 do return .Birch, true
+    case .Tundra:
+        if r < 0.12 do return .Pine, true
+    case .Swamp:
+        if r < 0.15 do return .Willow, true
+    case .Desert:
+        if r < 0.03 do return .Cactus, true
+    }
+    return {}, false
 }

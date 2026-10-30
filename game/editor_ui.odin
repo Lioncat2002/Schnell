@@ -82,14 +82,30 @@ draw_stats_panel :: proc(app: ^App) {
 		im.Text("Entity count: %d", len(arch.entities))
 	}
 
-    im.SliderFloat("Camera Speed", &app.camera.speed, 0.1, 20.0)
+    im.Text("Player pos: (%.1f, %.1f, %.1f)", app.player.position.x, app.player.position.y, app.player.position.z)
+    im.SliderFloat("Player Speed", &app.player.speed, 0.1, 20.0)
+    im.SliderFloat("Camera Distance", &orbit.distance, 3, 60)
+    im.SliderFloat("Camera Yaw", &app.camera.yaw, 0, 360)
+    im.SliderFloat("Camera Pitch", &app.camera.pitch, -89, -10)
+    if im.Button("Reset Angle") {
+        app.camera.yaw = ISO_YAW
+        app.camera.pitch = ISO_PITCH
+    }
+    im.SliderFloat("Render Distance", &app.render_distance, 32, 400)
+    im.Text("Chunks: %d built, %d queued", len(app.chunks), len(app.chunk_queue))
     prev_seed := app.seed
     im.SliderInt("Seed", &app.seed, 0, 1000)
 
     if prev_seed != app.seed {
         src.signal_emit(&app.noise_switch_event, NoiseSwitchEvent{"Noise switch button clicked!", app})
     }
-    
+
+    // regenerates the tree shapes, then re-places them
+    if im.SliderInt("Tree Seed", &app.tree_seed, 0, 1000) {
+        tree_models_init(u64(app.tree_seed))
+        src.signal_emit(&app.noise_switch_event, NoiseSwitchEvent{"Tree seed changed!", app})
+    }
+
 }
 
 
@@ -102,8 +118,8 @@ ui_draw::proc(app: ^App){
 
 	//im.Begin("Inspector", nil, {.AlwaysAutoResize})
 	//im.SliderFloat("Camera Speed", &app.camera.speed, 0.1, 20.0)
-	draw_hierarchy_panel(app)
-	draw_inspector_panel(app)
+	//draw_hierarchy_panel(app)
+	//draw_inspector_panel(app)
 	draw_stats_panel(app)
 
 	im.Render()

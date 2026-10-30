@@ -38,6 +38,12 @@ shader_load_uniform_vec3 :: proc(s: Shader, name: string, v: [3]f32) {
     gl.Uniform3fv(loc, 1, &v[0])
 }
 
+shader_load_uniform_float :: proc(s: Shader, name: string, f: f32) {
+    cname := strings.clone_to_cstring(name, context.temp_allocator)
+    loc := gl.GetUniformLocation(s.id, cname)
+    gl.Uniform1f(loc, f)
+}
+
 cull_face::proc(mode: u32){
     gl.CullFace(mode)
 }

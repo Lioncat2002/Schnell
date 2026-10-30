@@ -69,6 +69,7 @@ main :: proc() {
 
 
 		glfw.SwapBuffers(window.handle)
+		free_all(context.temp_allocator) // uniform names etc. are allocated per frame
 	}
 
 	src.platform_shutdown()
