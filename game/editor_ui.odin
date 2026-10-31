@@ -84,7 +84,7 @@ draw_stats_panel :: proc(app: ^App) {
 
     im.Text("Player pos: (%.1f, %.1f, %.1f)", app.player.position.x, app.player.position.y, app.player.position.z)
     im.SliderFloat("Player Speed", &app.player.speed, 0.1, 20.0)
-    im.SliderFloat("Camera Distance", &orbit.distance, 3, 60)
+    im.SliderFloat("Camera Distance", &orbit.distance, CAMERA_MIN_DISTANCE, CAMERA_MAX_DISTANCE)
     im.SliderFloat("Camera Yaw", &app.camera.yaw, 0, 360)
     im.SliderFloat("Camera Pitch", &app.camera.pitch, -89, -10)
     if im.Button("Reset Angle") {

@@ -1,37 +1,55 @@
 package game
 
-import "core:math"
+import im "../odin-imgui"
 import "../src"
 import "../src/input"
-import im "../odin-imgui"
+import "core:math"
 import "vendor:glfw"
 
 // camera orbiting the player, starting at an isometric angle.
-// right mouse drag rotates around the player, the mouse wheel moves closer or further away
-ISO_YAW   :: 45.0
+// right mouse drag rotates around the player; the mouse wheel or +/- zoom in and out
+ISO_YAW :: 45.0
 ISO_PITCH :: -35.264 // classic isometric: atan(1/sqrt(2))
 
 CAMERA_MOUSE_SENSITIVITY :: 0.2 // degrees per pixel dragged
+CAMERA_ZOOM_STEP :: 0.1 // fraction of the distance per scroll notch
+CAMERA_ZOOM_KEY_SPEED :: 1.5 // with +/- held, distance changes by this factor per second
+CAMERA_MIN_DISTANCE :: 3
+CAMERA_MAX_DISTANCE :: 60
 
 orbit: struct {
 	distance:   f32,
 	last_mouse: [2]f64,
 	rotating:   bool, // right drag started outside the UI, keep rotating even if the cursor crosses a panel
+	follow_y:   f32,
 }
 
 camera_init_isometric :: proc(camera: ^src.Camera) {
 	camera.yaw = ISO_YAW
 	camera.pitch = ISO_PITCH
-	orbit.distance = 20
+	orbit.distance = 40
 }
 
 camera_update :: proc(app: ^App) {
 	camera := &app.camera
 
 	io := im.GetIO()
+
+	// zoom by a fraction of the current distance so it feels the same close up and far away
 	if !io.WantCaptureMouse {
-		orbit.distance = clamp(orbit.distance - io.MouseWheel, 3, 60)
+		orbit.distance *= math.pow(1 - CAMERA_ZOOM_STEP, io.MouseWheel)
 	}
+	if !io.WantCaptureKeyboard {
+		zoom_in :=
+			input.is_key_down(camera.window_handle, input.KEY_EQUAL) ||
+			input.is_key_down(camera.window_handle, input.KEY_KP_ADD)
+		zoom_out :=
+			input.is_key_down(camera.window_handle, input.KEY_MINUS) ||
+			input.is_key_down(camera.window_handle, input.KEY_KP_SUBTRACT)
+		if zoom_in do orbit.distance /= math.pow(f32(CAMERA_ZOOM_KEY_SPEED), app.dt)
+		if zoom_out do orbit.distance *= math.pow(f32(CAMERA_ZOOM_KEY_SPEED), app.dt)
+	}
+	orbit.distance = clamp(orbit.distance, CAMERA_MIN_DISTANCE, CAMERA_MAX_DISTANCE)
 
 	mx, my := glfw.GetCursorPos(camera.window_handle)
 	mouse := [2]f64{mx, my}
@@ -55,10 +73,28 @@ camera_update :: proc(app: ^App) {
 	src.camera_update_front(camera)
 
 	// sit behind the player, looking at the middle of the cube
-	target := app.player.position + {0, PLAYER_SIZE * 0.5, 0}
+	if app.player.on_ground {
+		orbit.follow_y = math.lerp(
+			orbit.follow_y,
+			app.player.position.y,
+			1 - math.exp(-5 * app.dt),
+		)
+	}
+	target := [3]f32 {
+		app.player.position.x,
+		orbit.follow_y + PLAYER_SIZE * 0.5,
+		app.player.position.z,
+	}
+	//target := app.player.position + {0, PLAYER_SIZE * 0.5, 0}
 	camera.position = target - camera.front * orbit.distance
 
 	// keep the camera above the ground
-	ground := f32(terrain_get_floor(&app.terrain, int(math.floor(camera.position.x)), int(math.floor(camera.position.z))))
+	ground := f32(
+		terrain_get_floor(
+			&app.terrain,
+			int(math.floor(camera.position.x)),
+			int(math.floor(camera.position.z)),
+		),
+	)
 	camera.position.y = max(camera.position.y, ground + 0.3)
 }

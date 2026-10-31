@@ -76,7 +76,7 @@ generate_tree_grid :: proc(type: TreeType, seed: u64) -> VoxelGrid {
 generate_oak :: proc() -> VoxelGrid {
     g := voxel_grid_init(24, 30, 24)
     c := f32(g.width) * 0.5
-    h := f32(12 + rand.int_max(6))
+    h := f32(18 + rand.int_max(6))
     top := [3]f32{c, h, c}
 
     tree_line(&g, {c, 0, c}, top, 1.8, .Wood)
@@ -86,12 +86,12 @@ generate_oak :: proc() -> VoxelGrid {
     for i in 0..<branches {
         angle := f32(i) / f32(branches) * math.TAU + rand.float32_range(-0.4, 0.4)
         start := [3]f32{c, h * rand.float32_range(0.6, 0.9), c}
-        length := rand.float32_range(3, 5)
+        length := rand.float32_range(8,9)
         end := start + {math.cos(angle) * length, rand.float32_range(3, 6), math.sin(angle) * length}
 
-        tree_line(&g, start, end, 1.0, .Wood)
-        r := rand.float32_range(3, 4)
-        tree_blob(&g, end, {r, r * 0.75, r}, .Leaves, .Leaves_Dark)
+        tree_line(&g, start, end, 3.0, .Wood)
+        r := rand.float32_range(6,9)
+        tree_blob(&g, end, {r, r, r}, .Leaves, .Leaves_Dark)
     }
     tree_blob(&g, top + {0, 2, 0}, {6, 5, 6}, .Leaves, .Leaves_Dark)
     return g

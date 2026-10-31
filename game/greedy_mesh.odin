@@ -12,7 +12,7 @@ MaskCell :: struct {
 }
 
 // brightness for each AO level, baked into the vertex color
-AO_CURVE :: [4]f32{0.5, 0.7, 0.85, 1.0}
+AO_CURVE :: [4]f32{0.7, 0.7, 0.85, 1.0}
 
 block_color :: proc(id: BlockID) -> [3]f32 {
     switch id {
