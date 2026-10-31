@@ -27,11 +27,8 @@ App :: struct {
 	temp_seed:	   i32,
 	moisture_seed:	   i32,
 	tree_seed:	   i32,
-	grid:		   VoxelGrid, // current terrain, used for player collision
+	terrain:	   Terrain, // streamed chunks around the player
 	player:		   Player,
-	chunks:		   [dynamic]Chunk,
-	chunk_queue:	   [dynamic][2]int, // chunk coords still waiting to be meshed
-	chunk_ready:	   [dynamic]bool,   // per chunk: meshed yet (trees on unmeshed ground are hidden)
 	render_distance: f32, // chunks and trees further than this from the player aren't drawn
 }
 
@@ -64,15 +61,8 @@ game_init :: proc(app: ^App) {
 	tree_models_init(u64(app.tree_seed))
 
 	src.signal_connect(&app.noise_switch_event, proc(e: NoiseSwitchEvent) {
-		for arch in ecs.query(e.app.world, {components.Position}){
-			for i in 0..<len(arch.entities){
-				ecs.remove_entity(e.app.world, arch.entities[i])
-			}
-		}
-		delete(e.app.grid.blocks)
-		e.app.grid = world_generate(WORLD_SIZE, WORLD_SIZE, WORLD_HEIGHT, int(e.app.seed))
-		chunks_build(e.app)
-		place_trees(e.app, &e.app.grid, TREE_ATTEMPTS)
+		// frees all chunks (and their trees); terrain_update streams the new world back in
+		terrain_reset(e.app, int(e.app.seed))
 		player_spawn(e.app, e.app.player.position.x, e.app.player.position.z) // back on top of the new terrain
 		fmt.println("Message: ", e.message)
 	})
@@ -97,7 +87,7 @@ game_init :: proc(app: ^App) {
 game_update :: proc(app: ^App) {
 	player_update(app)
 	camera_update(app)
-	chunks_update(app)
+	terrain_update(app)
 }
 
 game_draw :: proc(app: ^App) {
@@ -148,8 +138,8 @@ game_draw :: proc(app: ^App) {
 	src.shader_load_uniform_float(app.shader, "uFogEnd", app.render_distance)
 
 	center := app.player.position
-	for c in app.chunks {
-		if chunk_distance(c, center) > app.render_distance do continue
+	for _, c in app.terrain.chunks {
+		if c.model.VAO == 0 || chunk_distance(c, center) > app.render_distance do continue
 		src.model_draw(c.model, linalg.matrix4_translate(c.origin), app.shader)
 	}
 
@@ -160,7 +150,6 @@ game_draw :: proc(app: ^App) {
 		for i in 0 ..< len(models) {
 			pos := [3]f32{positions[i].x, positions[i].y, positions[i].z}
 			if linalg.length(pos.xz - center.xz) > app.render_distance do continue
-			if !chunk_ready_at(app, pos) do continue // don't float over ground that isn't meshed yet
 			model_mat := linalg.matrix4_translate(pos)
 			//src.shader_load_uniform_matrix(app.shader, "uModel", model_mat)
 			src.model_draw(models[i].value, model_mat, app.shader)	

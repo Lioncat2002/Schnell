@@ -3,10 +3,6 @@ import "core:math/rand"
 import "core:image/png"
 import "vendor:cgltf"
 import "core:fmt"
-import "../src"
-import ecs "../odecs/src"
-import "../src/components"
-import "game_components"
 
 // CHANGED: now samples the palette texture using a UV coordinate,
 // instead of reading base_color_factor (which this asset doesn't set meaningfully).
@@ -110,33 +106,6 @@ load_gltf_mesh :: proc(path: string) -> MeshData {
 
     return mesh
 }
-
-place_trees::proc(app: ^App, grid: ^VoxelGrid,count: int) {
-    for i in 0..<count{
-        x := int(rand.float32() * f32(grid.width))
-        z := int(rand.float32() * f32(grid.depth))
-
-        y:=voxel_get_floor(grid^, x, z)
-
-        biome := get_biome(x, z, int(app.seed))
-        if voxel_grid_get(grid^, x, y-1, z) != surface_block_for_biome(biome) {
-            continue // not on water or boulders
-        }
-
-        type, ok := tree_type_for_biome(biome)
-        if !ok {
-            continue
-        }
-
-        // trees share the pre-generated models from tree_models_init
-        variant := rand.int_max(TREE_VARIANTS)
-        tree_pos := [3]f32{f32(x) + 0.5, f32(y), f32(z) + 0.5} // centered on the block
-        model:= components.Model{tree_models[type][variant]}
-        ecs.add_entity(app.world, components.Position{tree_pos.x, tree_pos.y, tree_pos.z}, model, game_components.Tree{type, variant})
-    }
-}
-
-TREE_ATTEMPTS :: 20000
 
 // picks a tree type for the biome; ok=false leaves the spot empty, which sets per-biome density
 tree_type_for_biome :: proc(biome: BiomeType) -> (type: TreeType, ok: bool) {

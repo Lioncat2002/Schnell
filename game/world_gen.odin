@@ -3,18 +3,30 @@ package game
 import "core:math"
 import "core:math/linalg"
 import "core:math/rand"
+import "core:slice"
 import "core:time"
 import "../src"
+import ecs "../odecs/src"
+import "../src/components"
+import "game_components"
 
-WORLD_SIZE   :: 768 // blocks along x and z
+// the world is infinite and streamed in chunks around the player.
+// a chunk is generated (blocks, boulders, tree spots) when the player gets near, meshed once all
+// 8 neighbours are generated (the mesher and AO read one block past the edge), and freed when far away.
+
 WORLD_HEIGHT :: 48
 WATER_LEVEL  :: 8   // columns lower than this fill with water
 CHUNK_SIZE   :: 32  // blocks along x and z per chunk; chunks span the full height
-CHUNK_BUILD_BUDGET_MS :: 4 // time per frame spent meshing chunks
+CHUNK_BUILD_BUDGET_MS :: 4 // time per frame spent generating and meshing chunks
+CHUNK_UNLOAD_MARGIN   :: 2 // chunks beyond the load radius + this are freed (avoids load/unload thrash)
 
 BIOME_BLEND_RADIUS :: 12 // how many blocks the height change between two biomes is spread over
+// blur_2d runs twice, so a column's blended height depends on biomes up to 2*radius away.
+// generating with this much padding gives every chunk the exact same values along shared borders
+BIOME_BLEND_PAD :: 2 * BIOME_BLEND_RADIUS
 
-BOULDER_ATTEMPTS :: 1500
+BOULDER_ATTEMPTS_PER_CHUNK :: 3
+TREE_ATTEMPTS_PER_CHUNK    :: 35
 
 // how a biome shapes the ground: height = base + amplitude * noise(0..1)
 BiomeTerrain :: struct {
@@ -45,54 +57,249 @@ boulder_chance :: proc(biome: BiomeType) -> f32 {
 	return 0
 }
 
-Chunk :: struct {
-	origin: [3]f32, // world position of the chunk's corner
-	model:  src.Model,
+TreeSpawn :: struct {
+	position: [3]f32, // world space
+	type:     TreeType,
+	variant:  int,
 }
 
-world_generate :: proc(width, depth, height: int, seed: int) -> VoxelGrid {
-	g := voxel_grid_init(width, height, depth)
+Chunk :: struct {
+	coord:     [2]int,
+	origin:    [3]f32,    // world position of the chunk's corner
+	blocks:    VoxelGrid, // CHUNK_SIZE x WORLD_HEIGHT x CHUNK_SIZE, local coordinates
+	trees:     [dynamic]TreeSpawn,
+	meshed:    bool,
+	model:     src.Model, // zero when the chunk has no faces
+	entities:  [dynamic]ecs.EntityID, // tree entities, spawned once the chunk is meshed
+}
 
-	biomes := make([]BiomeType, width * depth)
-	defer delete(biomes)
-	base := make([]f32, width * depth)
-	defer delete(base)
-	amp := make([]f32, width * depth)
-	defer delete(amp)
+Terrain :: struct {
+	seed:        int,
+	chunks:      map[[2]int]^Chunk,
+	load_order:  [dynamic][2]int, // chunk offsets within the load radius, nearest first
+	load_radius: int,
+}
 
-	for z in 0..<depth {
-		for x in 0..<width {
-			i := x + z * width
-			biomes[i] = get_biome(x, z, seed)
-			t := biome_terrain(biomes[i])
-			base[i] = t.base
-			amp[i] = t.amplitude
-		}
+// --- block access in world coordinates ---
+
+chunk_coord :: proc(x, z: int) -> [2]int {
+	return {math.floor_div(x, CHUNK_SIZE), math.floor_div(z, CHUNK_SIZE)}
+}
+
+terrain_column :: proc(t: ^Terrain, x, z: int) -> (c: ^Chunk, lx, lz: int, ok: bool) {
+	coord := chunk_coord(x, z)
+	c, ok = t.chunks[coord]
+	return c, x - coord.x * CHUNK_SIZE, z - coord.y * CHUNK_SIZE, ok
+}
+
+// unloaded chunks read as air
+terrain_get :: proc(t: ^Terrain, x, y, z: int) -> BlockID {
+	c, lx, lz, ok := terrain_column(t, x, z)
+	if !ok do return .Air
+	return voxel_grid_get(c.blocks, lx, y, lz)
+}
+
+terrain_loaded :: proc(t: ^Terrain, x, z: int) -> bool {
+	_, _, _, ok := terrain_column(t, x, z)
+	return ok
+}
+
+// 1 block above the top solid block (water counts)
+terrain_get_floor :: proc(t: ^Terrain, x, z: int) -> int {
+	c, lx, lz, ok := terrain_column(t, x, z)
+	if !ok do return 0
+	return voxel_get_floor(c.blocks, lx, lz)
+}
+
+// like terrain_get_floor, but water doesn't count (the player wades through it)
+terrain_get_ground :: proc(t: ^Terrain, x, z: int) -> int {
+	c, lx, lz, ok := terrain_column(t, x, z)
+	if !ok do return 0
+	return voxel_get_ground(c.blocks, lx, lz)
+}
+
+// generates the chunk under world position x, z right now (used when spawning the player)
+terrain_ensure_generated :: proc(t: ^Terrain, x, z: int) {
+	coord := chunk_coord(x, z)
+	if coord not_in t.chunks do chunk_generate(t, coord)
+}
+
+// --- streaming ---
+
+terrain_update :: proc(app: ^App) {
+	t := &app.terrain
+	center := chunk_coord(int(math.floor(app.player.position.x)), int(math.floor(app.player.position.z)))
+	terrain_set_load_radius(t, int(app.render_distance / CHUNK_SIZE) + 1)
+
+	// nearest chunk first: generate it and its neighbours, then mesh it. stop when over budget
+	start := time.tick_now()
+	over_budget :: proc(start: time.Tick) -> bool {
+		return time.duration_milliseconds(time.tick_since(start)) > CHUNK_BUILD_BUDGET_MS
 	}
 
-	// blur the per-biome height settings so biome borders become slopes instead of cliffs
-	blur_2d(base, width, depth, BIOME_BLEND_RADIUS)
-	blur_2d(amp, width, depth, BIOME_BLEND_RADIUS)
+	work: for offset in t.load_order {
+		coord := center + offset
+		if c, ok := t.chunks[coord]; ok && c.meshed do continue
 
-	for z in 0..<depth {
-		for x in 0..<width {
-			i := x + z * width
-			n := clamp(fbm_noise_2d(f64(x), f64(z), 4, i64(seed)) * 0.8 + 0.5, 0, 1)
-			h := clamp(int(base[i] + amp[i] * n), 1, height - 8) // leave room for boulders
+		for dz in -1..=1 {
+			for dx in -1..=1 {
+				n := coord + {dx, dz}
+				if n in t.chunks do continue
+				chunk_generate(t, n)
+				if over_budget(start) do break work
+			}
+		}
+		chunk_mesh(app, t.chunks[coord])
+		if over_budget(start) do break
+	}
 
-			biome := biomes[i]
+	// free chunks that are far away
+	far := make([dynamic][2]int, context.temp_allocator)
+	for coord in t.chunks {
+		d := coord - center
+		if max(abs(d.x), abs(d.y)) > t.load_radius + CHUNK_UNLOAD_MARGIN do append(&far, coord)
+	}
+	for coord in far {
+		chunk_unload(app, coord)
+	}
+}
+
+terrain_set_load_radius :: proc(t: ^Terrain, radius: int) {
+	if radius == t.load_radius && len(t.load_order) > 0 do return
+	t.load_radius = radius
+
+	clear(&t.load_order)
+	for dz in -radius..=radius {
+		for dx in -radius..=radius {
+			if dx * dx + dz * dz <= radius * radius do append(&t.load_order, [2]int{dx, dz})
+		}
+	}
+	slice.sort_by(t.load_order[:], proc(a, b: [2]int) -> bool {
+		return a.x * a.x + a.y * a.y < b.x * b.x + b.y * b.y
+	})
+}
+
+// frees every chunk; the next terrain_update streams the world back in (used when the seed changes)
+terrain_reset :: proc(app: ^App, seed: int) {
+	coords := make([dynamic][2]int, context.temp_allocator)
+	for coord in app.terrain.chunks do append(&coords, coord)
+	for coord in coords do chunk_unload(app, coord)
+	app.terrain.seed = seed
+}
+
+chunk_unload :: proc(app: ^App, coord: [2]int) {
+	c, ok := app.terrain.chunks[coord]
+	if !ok do return
+
+	for e in c.entities do ecs.remove_entity(app.world, e)
+	if c.model.VAO != 0 do src.model_destroy(&c.model)
+	delete(c.entities)
+	delete(c.trees)
+	delete(c.blocks.blocks)
+	free(c)
+	delete_key(&app.terrain.chunks, coord)
+}
+
+// --- generation ---
+
+// stable per-chunk random stream, so the same seed always produces the same chunk
+chunk_rng_seed :: proc(seed: int, coord: [2]int, salt: u64) -> u64 {
+	h := u64(seed) * 0x9E3779B97F4A7C15
+	h ~= u64(coord.x) * 0xBF58476D1CE4E5B9
+	h ~= u64(coord.y) * 0x94D049BB133111EB
+	h ~= salt
+	return h
+}
+
+chunk_generate :: proc(t: ^Terrain, coord: [2]int) {
+	c := new(Chunk)
+	c.coord = coord
+	c.origin = {f32(coord.x * CHUNK_SIZE), 0, f32(coord.y * CHUNK_SIZE)}
+	c.blocks = voxel_grid_init(CHUNK_SIZE, WORLD_HEIGHT, CHUNK_SIZE)
+	t.chunks[coord] = c
+
+	ox := coord.x * CHUNK_SIZE
+	oz := coord.y * CHUNK_SIZE
+
+	// biome settings for the chunk plus padding, blurred so heights blend across biome borders
+	PAD :: BIOME_BLEND_PAD
+	N :: CHUNK_SIZE + 2 * PAD
+	biomes := make([]BiomeType, N * N, context.temp_allocator)
+	base := make([]f32, N * N, context.temp_allocator)
+	amp := make([]f32, N * N, context.temp_allocator)
+	for j in 0..<N {
+		for i in 0..<N {
+			k := i + j * N
+			biomes[k] = get_biome(ox - PAD + i, oz - PAD + j, t.seed)
+			terrain := biome_terrain(biomes[k])
+			base[k] = terrain.base
+			amp[k] = terrain.amplitude
+		}
+	}
+	blur_2d(base, N, N, BIOME_BLEND_RADIUS)
+	blur_2d(amp, N, N, BIOME_BLEND_RADIUS)
+
+	g := &c.blocks
+	for z in 0..<CHUNK_SIZE {
+		for x in 0..<CHUNK_SIZE {
+			k := (x + PAD) + (z + PAD) * N
+			n := clamp(fbm_noise_2d(f64(ox + x), f64(oz + z), 4, i64(t.seed)) * 0.8 + 0.5, 0, 1)
+			h := clamp(int(base[k] + amp[k] * n), 1, WORLD_HEIGHT - 8) // leave room for boulders
+
+			biome := biomes[k]
 			for y in 0..<h {
 				id := y == h - 1 ? surface_block_for_biome(biome) : subsurface_block_for_biome(biome)
-				voxel_grid_set(&g, x, y, z, id)
+				voxel_grid_set(g, x, y, z, id)
 			}
 			for y in h..<WATER_LEVEL {
-				voxel_grid_set(&g, x, y, z, .Water)
+				voxel_grid_set(g, x, y, z, .Water)
 			}
 		}
 	}
 
-	place_boulders(&g, seed)
-	return g
+	chunk_biome :: proc(biomes: []BiomeType, x, z: int) -> BiomeType {
+		return biomes[(x + PAD) + (z + PAD) * N]
+	}
+
+	state := rand.create(chunk_rng_seed(t.seed, coord, 1))
+	context.random_generator = rand.default_random_generator(&state)
+
+	// boulders stay clear of the chunk edges so they never need to write into a neighbour
+	for _ in 0..<BOULDER_ATTEMPTS_PER_CHUNK {
+		large := rand.float32() < 0.25
+		r := large ? rand.float32_range(2, 3.5) : rand.float32_range(0.7, 1.5)
+		margin := int(r * 1.3) + 2
+		x := margin + rand.int_max(CHUNK_SIZE - 2 * margin)
+		z := margin + rand.int_max(CHUNK_SIZE - 2 * margin)
+
+		biome := chunk_biome(biomes, x, z)
+		if rand.float32() >= boulder_chance(biome) do continue
+
+		y := voxel_get_floor(g^, x, z)
+		if voxel_grid_get(g^, x, y - 1, z) == .Water do continue
+
+		mossy := biome == .Forest || biome == .Swamp
+		place_boulder(g, {f32(x) + 0.5, f32(y) + r * 0.2, f32(z) + 0.5}, r, mossy)
+	}
+
+	// tree spots; the entities are created when the chunk is meshed
+	for _ in 0..<TREE_ATTEMPTS_PER_CHUNK {
+		x := rand.int_max(CHUNK_SIZE)
+		z := rand.int_max(CHUNK_SIZE)
+		y := voxel_get_floor(g^, x, z)
+
+		biome := chunk_biome(biomes, x, z)
+		if voxel_grid_get(g^, x, y - 1, z) != surface_block_for_biome(biome) do continue // not on water or boulders
+
+		type, ok := tree_type_for_biome(biome)
+		if !ok do continue
+
+		append(&c.trees, TreeSpawn{
+			position = {f32(ox + x) + 0.5, f32(y), f32(oz + z) + 0.5}, // centered on the block
+			type     = type,
+			variant  = rand.int_max(TREE_VARIANTS),
+		})
+	}
 }
 
 // separable box blur, run twice so the result is close to a smooth (tent) falloff
@@ -119,27 +326,6 @@ blur_2d :: proc(values: []f32, width, depth, radius: int) {
 				values[x + z * width] = sum / f32(2 * radius + 1)
 			}
 		}
-	}
-}
-
-// --- boulders ---
-
-place_boulders :: proc(g: ^VoxelGrid, seed: int) {
-	state := rand.create(u64(seed) + 7919)
-	context.random_generator = rand.default_random_generator(&state)
-
-	for _ in 0..<BOULDER_ATTEMPTS {
-		x := rand.int_max(g.width)
-		z := rand.int_max(g.depth)
-		biome := get_biome(x, z, seed)
-		if rand.float32() >= boulder_chance(biome) do continue
-
-		y := voxel_get_floor(g^, x, z)
-		if voxel_grid_get(g^, x, y - 1, z) == .Water do continue
-
-		r := rand.float32() < 0.25 ? rand.float32_range(2, 3.5) : rand.float32_range(0.7, 1.5)
-		mossy := biome == .Forest || biome == .Swamp
-		place_boulder(g, {f32(x) + 0.5, f32(y) + r * 0.2, f32(z) + 0.5}, r, mossy)
 	}
 }
 
@@ -174,100 +360,54 @@ place_boulder :: proc(g: ^VoxelGrid, c: [3]f32, r: f32, mossy: bool) {
 	}
 }
 
-// --- chunks ---
+// --- meshing ---
 
-// queues every chunk of the current grid for meshing; chunks_update does the work over the next frames
-chunks_build :: proc(app: ^App) {
-	chunks_destroy(app)
-	g := app.grid
+// needs all 8 neighbours generated: copies the chunk plus a 1 block border into a padded grid
+// so faces and AO along the edges see the neighbouring blocks
+chunk_mesh :: proc(app: ^App, c: ^Chunk) {
+	t := &app.terrain
+	c.meshed = true
 
-	count_x := (g.width + CHUNK_SIZE - 1) / CHUNK_SIZE
-	count_z := (g.depth + CHUNK_SIZE - 1) / CHUNK_SIZE
-	resize(&app.chunk_ready, count_x * count_z)
-
-	for cz in 0..<count_z {
-		for cx in 0..<count_x {
-			append(&app.chunk_queue, [2]int{cx, cz})
+	top := 0
+	for z in 0..<CHUNK_SIZE {
+		for x in 0..<CHUNK_SIZE {
+			top = max(top, voxel_get_floor(c.blocks, x, z))
 		}
 	}
-}
 
-// meshes queued chunks, nearest to the player first, until this frame's time budget runs out
-chunks_update :: proc(app: ^App) {
-	start := time.tick_now()
-	p := app.player.position
-
-	for len(app.chunk_queue) > 0 {
-		nearest := 0
-		nearest_dist := max(f32)
-		for c, i in app.chunk_queue {
-			center := ([2]f32{f32(c.x), f32(c.y)} + 0.5) * CHUNK_SIZE
-			d := (center.x - p.x) * (center.x - p.x) + (center.y - p.z) * (center.y - p.z)
-			if d < nearest_dist {
-				nearest = i
-				nearest_dist = d
+	if top > 0 {
+		padded := VoxelGrid{width = CHUNK_SIZE + 2, height = WORLD_HEIGHT, depth = CHUNK_SIZE + 2}
+		padded.blocks = make([]BlockID, padded.width * padded.height * padded.depth, context.temp_allocator)
+		ox := c.coord.x * CHUNK_SIZE
+		oz := c.coord.y * CHUNK_SIZE
+		for z in 0..<padded.depth {
+			for x in 0..<padded.width {
+				src_chunk, lx, lz, ok := terrain_column(t, ox + x - 1, oz + z - 1)
+				if !ok do continue
+				for y in 0..<WORLD_HEIGHT {
+					voxel_grid_set(&padded, x, y, z, voxel_grid_get(src_chunk.blocks, lx, y, lz))
+				}
 			}
 		}
-		c := app.chunk_queue[nearest]
-		unordered_remove(&app.chunk_queue, nearest)
-		chunk_mesh(app, c.x, c.y)
 
-		if time.duration_milliseconds(time.tick_since(start)) > CHUNK_BUILD_BUDGET_MS do break
+		// only sweep up to the tallest block in the chunk; everything above is air
+		mesh := greedy_mesh_region(padded, {1, 0, 1}, {CHUNK_SIZE, top, CHUNK_SIZE})
+		defer delete(mesh.vertices)
+		defer delete(mesh.indices)
+		if len(mesh.indices) > 0 do c.model = src.model_init(mesh.vertices, mesh.indices)
 	}
-}
 
-chunk_mesh :: proc(app: ^App, chunk_x, chunk_z: int) {
-	g := app.grid
-	app.chunk_ready[chunk_index(g, chunk_x, chunk_z)] = true
-
-	cx := chunk_x * CHUNK_SIZE
-	cz := chunk_z * CHUNK_SIZE
-	size_x := min(CHUNK_SIZE, g.width - cx)
-	size_z := min(CHUNK_SIZE, g.depth - cz)
-
-	// only sweep up to the tallest block in the chunk; everything above is air
-	top := 0
-	for z in cz..<cz + size_z {
-		for x in cx..<cx + size_x {
-			top = max(top, voxel_get_floor(g, x, z))
-		}
+	// trees share the pre-generated models from tree_models_init
+	for tree in c.trees {
+		p := tree.position
+		model := components.Model{tree_models[tree.type][tree.variant]}
+		e := ecs.add_entity(app.world, components.Position{p.x, p.y, p.z}, model, game_components.Tree{tree.type, tree.variant})
+		append(&c.entities, e)
 	}
-	if top == 0 do return
-
-	mesh := greedy_mesh_region(g, {cx, 0, cz}, {size_x, top, size_z})
-	defer delete(mesh.vertices)
-	defer delete(mesh.indices)
-	if len(mesh.indices) == 0 do return
-
-	append(&app.chunks, Chunk{
-		origin = {f32(cx), 0, f32(cz)},
-		model  = src.model_init(mesh.vertices, mesh.indices),
-	})
-}
-
-chunks_destroy :: proc(app: ^App) {
-	for &c in app.chunks {
-		src.model_destroy(&c.model)
-	}
-	clear(&app.chunks)
-	clear(&app.chunk_queue)
-	clear(&app.chunk_ready)
-}
-
-chunk_index :: proc(g: VoxelGrid, chunk_x, chunk_z: int) -> int {
-	return chunk_x + chunk_z * ((g.width + CHUNK_SIZE - 1) / CHUNK_SIZE)
-}
-
-// whether the ground under world position p has been meshed yet
-chunk_ready_at :: proc(app: ^App, p: [3]f32) -> bool {
-	x := int(p.x) / CHUNK_SIZE
-	z := int(p.z) / CHUNK_SIZE
-	i := chunk_index(app.grid, x, z)
-	return p.x >= 0 && p.z >= 0 && i < len(app.chunk_ready) && app.chunk_ready[i]
 }
 
 // horizontal distance from p to the nearest point of the chunk's footprint
-chunk_distance :: proc(c: Chunk, p: [3]f32) -> f32 {
+chunk_distance :: proc(c: ^Chunk, p: [3]f32) -> f32 {
 	dx := max(c.origin.x - p.x, 0, p.x - (c.origin.x + CHUNK_SIZE))
 	dz := max(c.origin.z - p.z, 0, p.z - (c.origin.z + CHUNK_SIZE))
 	return math.sqrt(dx * dx + dz * dz)

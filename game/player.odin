@@ -28,12 +28,13 @@ player_init :: proc(app: ^App) {
 		speed = 6,
 		model = src.model_init(mesh.vertices, mesh.indices),
 	}
-	player_spawn(app, f32(app.grid.width) * 0.5 + 0.5, f32(app.grid.depth) * 0.5 + 0.5)
+	player_spawn(app, 0.5, 0.5)
 }
 
 // puts the player on top of the terrain at x, z
 player_spawn :: proc(app: ^App, x, z: f32) {
-	app.player.position = {x, player_floor(app.grid, x, z), z}
+	terrain_ensure_generated(&app.terrain, int(math.floor(x)), int(math.floor(z)))
+	app.player.position = {x, player_floor(&app.terrain, x, z), z}
 	app.player.velocity_y = 0
 }
 
@@ -41,6 +42,9 @@ player_update :: proc(app: ^App) {
 	p := &app.player
 	cam := &app.camera
 	dt := app.dt
+
+	// wait for the ground to stream in instead of falling through it
+	if !terrain_loaded(&app.terrain, int(math.floor(p.position.x)), int(math.floor(p.position.z))) do return
 
 	// WASD moves relative to where the camera looks
 	forward := linalg.normalize([3]f32{cam.front.x, 0, cam.front.z})
@@ -70,7 +74,7 @@ player_update :: proc(app: ^App) {
 	p.velocity_y -= PLAYER_GRAVITY * dt
 	p.position.y += p.velocity_y * dt
 
-	floor := player_floor(app.grid, p.position.x, p.position.z)
+	floor := player_floor(&app.terrain, p.position.x, p.position.z)
 	p.on_ground = p.position.y <= floor
 	if p.on_ground {
 		p.position.y = floor
@@ -81,9 +85,9 @@ player_update :: proc(app: ^App) {
 player_try_move :: proc(app: ^App, delta: [3]f32) {
 	p := &app.player
 	next := p.position + delta
-	if next.x < 0 || next.z < 0 || next.x > f32(app.grid.width) || next.z > f32(app.grid.depth) do return
+	if !terrain_loaded(&app.terrain, int(math.floor(next.x)), int(math.floor(next.z))) do return // edge of the loaded world
 
-	floor := player_floor(app.grid, next.x, next.z)
+	floor := player_floor(&app.terrain, next.x, next.z)
 	if floor > p.position.y + PLAYER_STEP do return // wall
 
 	p.position = next
@@ -91,13 +95,13 @@ player_try_move :: proc(app: ^App, delta: [3]f32) {
 }
 
 // highest terrain surface under any corner of the cube
-player_floor :: proc(grid: VoxelGrid, x, z: f32) -> f32 {
+player_floor :: proc(t: ^Terrain, x, z: f32) -> f32 {
 	h :: PLAYER_SIZE * 0.5 - 0.01
 	floor := 0
 	for corner in ([4][2]f32{{-h, -h}, {h, -h}, {-h, h}, {h, h}}) {
 		bx := int(math.floor(x + corner.x))
 		bz := int(math.floor(z + corner.y))
-		floor = max(floor, voxel_get_ground(grid, bx, bz))
+		floor = max(floor, terrain_get_ground(t, bx, bz))
 	}
 	return f32(floor)
 }

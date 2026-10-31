@@ -92,7 +92,7 @@ draw_stats_panel :: proc(app: ^App) {
         app.camera.pitch = ISO_PITCH
     }
     im.SliderFloat("Render Distance", &app.render_distance, 32, 400)
-    im.Text("Chunks: %d built, %d queued", len(app.chunks), len(app.chunk_queue))
+    im.Text("Chunks loaded: %d", len(app.terrain.chunks))
     prev_seed := app.seed
     im.SliderInt("Seed", &app.seed, 0, 1000)
 
