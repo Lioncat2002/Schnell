@@ -43,12 +43,12 @@ get_biome :: proc(x, z: int, seed: int) -> BiomeType {
     region_id := biome_id_by_nearest_cell(f32(x) / cell_size, f32(z) / cell_size, seed, 5)
 
     switch region_id {
-    case 0: return .Plains
-    case 1: return .Desert
-    case 2: return .Forest
-    case 3: return .Tundra
-    case 4: return .Swamp
-    case 5..<10: return .Ocean 
+    case 0..<5: return .Plains
+    case 6: return .Desert
+    case 7: return .Forest
+    case 8: return .Tundra
+    case 9: return .Swamp
+    case 10..<15: return .Ocean 
     }
     return .Plains
 }
