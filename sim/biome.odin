@@ -1,4 +1,4 @@
-package game
+package sim
 
 import "../src/noise"
 import "core:math"

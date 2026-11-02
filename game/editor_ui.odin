@@ -6,10 +6,59 @@ import "../odin-imgui/imgui_impl_opengl3"
 import "../src/components"
 import ecs "../odecs/src"
 import "core:fmt"
+import "../sim"
 
 ui_state: struct {
     selected_entity: ecs.EntityID, // or whatever your ECS's handle type is
     has_selection: bool,
+
+    // multiplayer panel fields
+    mp_host: [64]u8,
+    mp_port: i32,
+    mp_name: [sim.NAME_LEN]u8,
+}
+
+// fills the multiplayer panel's fields (from the command line, or the defaults)
+ui_multiplayer_defaults :: proc(host: string, port: int, name: string) {
+    copy(ui_state.mp_host[:len(ui_state.mp_host) - 1], host)
+    copy(ui_state.mp_name[:len(ui_state.mp_name) - 1], name)
+    ui_state.mp_port = i32(port)
+}
+
+draw_multiplayer_panel :: proc(app: ^App) {
+    im.Begin("Multiplayer")
+    defer im.End()
+
+    n := &app.net
+    switch n.status {
+    case .Offline:
+        im.Text("Offline")
+        im.InputText("Host", cstring(&ui_state.mp_host[0]), len(ui_state.mp_host))
+        im.InputInt("Port", &ui_state.mp_port, 0)
+        im.InputText("Name", cstring(&ui_state.mp_name[0]), len(ui_state.mp_name))
+        ui_state.mp_port = clamp(ui_state.mp_port, 1, 65535)
+
+        host := string(cstring(&ui_state.mp_host[0]))
+        name := string(cstring(&ui_state.mp_name[0]))
+        im.BeginDisabled(host == "" || name == "" || n.host == nil)
+        if im.Button("Connect") do net_connect(app, host, int(ui_state.mp_port), name)
+        im.EndDisabled()
+
+    case .Connecting:
+        im.Text("Connecting to %s:%d...", fmt.ctprint(n.address), i32(n.port))
+        if im.Button("Cancel") do net_disconnect(app)
+
+    case .Connected:
+        if n.welcomed {
+            im.Text("Connected to %s:%d as %s (player %d)", fmt.ctprint(n.address), i32(n.port), fmt.ctprint(n.name), n.player_id)
+            im.Text("%d other players, ping %d ms", i32(len(n.remotes)), n.peer.roundTripTime)
+        } else {
+            im.Text("Joining %s:%d...", fmt.ctprint(n.address), i32(n.port))
+        }
+        if im.Button("Disconnect") do net_disconnect(app)
+    }
+
+    if n.message != "" do im.TextDisabled("%s", fmt.ctprint(n.message))
 }
 
 ui_init::proc(){
@@ -82,9 +131,20 @@ draw_stats_panel :: proc(app: ^App) {
 		im.Text("Entity count: %d", len(arch.entities))
 	}
 
-    player, player_pos := player_get(app)
+    n := &app.net
+    switch n.status {
+    case .Offline:    im.Text("Network: offline")
+    case .Connecting: im.Text("Network: connecting...")
+    case .Connected:
+        rtt := n.peer != nil ? n.peer.roundTripTime : 0
+        im.Text("Network: player %d, %d others, ping %d ms, %d inputs unconfirmed", n.player_id, len(n.remotes), rtt, len(app.local.pending))
+    }
+
+    player_pos := player_position(app)
     im.Text("Player pos: (%.1f, %.1f, %.1f)", player_pos.x, player_pos.y, player_pos.z)
-    im.SliderFloat("Player Speed", &player.speed, 0.1, 20.0)
+    // online, the server decides speed and the world seed
+    im.BeginDisabled(net_online(app))
+    im.SliderFloat("Player Speed", &app.local.state.speed, 0.1, 20.0)
     im.SliderFloat("Camera Distance", &orbit.distance, CAMERA_MIN_DISTANCE, CAMERA_MAX_DISTANCE)
     im.SliderFloat("Camera Yaw", &app.camera.yaw, 0, 360)
     im.SliderFloat("Camera Pitch", &app.camera.pitch, -89, -10)
@@ -100,6 +160,8 @@ draw_stats_panel :: proc(app: ^App) {
     if prev_seed != app.seed {
         src.signal_emit(&app.noise_switch_event, NoiseSwitchEvent{"Noise switch button clicked!", app})
     }
+
+    im.EndDisabled()
 
     // regenerates the tree shapes, then re-places them
     if im.SliderInt("Tree Seed", &app.tree_seed, 0, 1000) {
@@ -122,6 +184,7 @@ ui_draw::proc(app: ^App){
 	//draw_hierarchy_panel(app)
 	//draw_inspector_panel(app)
 	draw_stats_panel(app)
+	draw_multiplayer_panel(app)
 
 	im.Render()
 	imgui_impl_opengl3.RenderDrawData(im.GetDrawData())

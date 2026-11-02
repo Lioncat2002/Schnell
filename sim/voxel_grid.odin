@@ -1,4 +1,4 @@
-package game
+package sim
 
 BlockID :: enum u8 {
     Air = 0, Grass, Dirt, Sand, Stone, Water, Snow, Mossy_Stone,

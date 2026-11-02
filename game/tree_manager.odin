@@ -1,5 +1,4 @@
 package game
-import "core:math/rand"
 import "core:image/png"
 import "vendor:cgltf"
 import "core:fmt"
@@ -105,27 +104,4 @@ load_gltf_mesh :: proc(path: string) -> MeshData {
     }
 
     return mesh
-}
-
-// picks a tree type for the biome; ok=false leaves the spot empty, which sets per-biome density
-tree_type_for_biome :: proc(biome: BiomeType) -> (type: TreeType, ok: bool) {
-    r := rand.float32()
-    switch biome {
-    case .Forest: // dense
-        if r < 0.40 do return .Oak, true
-        if r < 0.65 do return .Birch, true
-        if r < 0.80 do return .Pine, true
-    case .Plains: // scattered
-        if r < 0.03 do return .Oak, true
-        if r < 0.05 do return .Birch, true
-    case .Tundra:
-        if r < 0.12 do return .Pine, true
-    case .Swamp:
-        if r < 0.15 do return .Willow, true
-    case .Desert:
-        if r < 0.03 do return .Cactus, true
-    case .Ocean:
-        fallthrough
-    }
-    return {}, false
 }

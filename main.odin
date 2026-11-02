@@ -72,5 +72,6 @@ main :: proc() {
 		free_all(context.temp_allocator) // uniform names etc. are allocated per frame
 	}
 
+	game.game_shutdown(&app)
 	src.platform_shutdown()
 }

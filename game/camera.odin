@@ -5,6 +5,7 @@ import "../src"
 import "../src/input"
 import "core:math"
 import "vendor:glfw"
+import "../sim"
 
 // camera orbiting the player, starting at an isometric angle.
 // right mouse drag rotates around the player; the mouse wheel or +/- zoom in and out
@@ -63,18 +64,18 @@ camera_update :: proc(app: ^App) {
 		orbit.rotating = true
 		delta = {} // no jump from wherever the cursor was last frame
 	}
-	if orbit.rotating {
+	if orbit.rotating {}
 		camera.yaw += f32(delta.x) * CAMERA_MOUSE_SENSITIVITY
 		camera.pitch -= f32(delta.y) * CAMERA_MOUSE_SENSITIVITY
-	}
+	
 	camera.yaw = math.mod(camera.yaw + 360, 360) // keep it in the UI slider's range
 	camera.pitch = clamp(camera.pitch, -89, -10)
 
 	src.camera_update_front(camera)
 
 	// sit behind the player, looking at the middle of the cube
-	player, player_pos := player_get(app)
-	if player.on_ground {
+	player_pos := player_render_position(app)
+	if app.local.state.on_ground {
 		orbit.follow_y = math.lerp(
 			orbit.follow_y,
 			player_pos.y,
@@ -91,7 +92,7 @@ camera_update :: proc(app: ^App) {
 
 	// keep the camera above the ground
 	ground := f32(
-		terrain_get_floor(
+		sim.terrain_get_floor(
 			&app.terrain,
 			int(math.floor(camera.position.x)),
 			int(math.floor(camera.position.z)),

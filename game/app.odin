@@ -2,6 +2,10 @@
 package game
 
 import "core:fmt"
+import "core:math/rand"
+import "core:os"
+import "core:strconv"
+import "core:strings"
 import "core:math/linalg"
 import "vendor:glfw"
 
@@ -12,6 +16,7 @@ import "../odin-imgui/imgui_impl_opengl3"
 import "../src"
 import "../src/components"
 import "game_components"
+import "../sim"
 
 App :: struct {
 	world:          ^ecs.World,
@@ -28,8 +33,11 @@ App :: struct {
 	temp_seed:	   i32,
 	moisture_seed:	   i32,
 	tree_seed:	   i32,
-	terrain:	   Terrain, // streamed chunks around the player
-	player_entity:  ecs.EntityID, // has Position, Model and Player
+	terrain:	   Terrain, // chunk data around the player (shared sim code, same as the server's)
+	streaming:      ChunkStreaming, // which chunks are meshed, and their GPU side
+	local:          LocalPrediction, // the local player's movement state
+	player_entity:  ecs.EntityID, // the local player's drawing entity: Position, Model, Facing, LocalPlayer
+	net:            NetClient,
 	render_distance: f32, // chunks and trees further than this from the player aren't drawn
 }
 
@@ -74,10 +82,36 @@ game_init :: proc(app: ^App) {
 	player_init(app) // before the first world reset, which spawns the player on the terrain
 	src.signal_emit(&app.noise_switch_event, NoiseSwitchEvent{"Noise switch button clicked!", app})
 
+	// multiplayer: -connect:host[:port] (default 127.0.0.1:7777), -name:you, -offline.
+	// these also fill in the multiplayer panel. until the server answers (or with no server),
+	// the game plays offline
+	address := "127.0.0.1"
+	port := sim.DEFAULT_PORT
+	name := fmt.aprintf("player%d", rand.int_max(10000))
+	for arg in os.args[1:] {
+		switch {
+		case arg == "-offline":
+			address = ""
+		case strings.has_prefix(arg, "-connect:"):
+			host_port := arg[len("-connect:"):]
+			if i := strings.last_index_byte(host_port, ':'); i >= 0 {
+				address = host_port[:i]
+				port, _ = strconv.parse_int(host_port[i + 1:])
+			} else {
+				address = host_port
+			}
+		case strings.has_prefix(arg, "-name:"):
+			name = arg[len("-name:"):]
+		}
+	}
+	net_init(app)
+	ui_multiplayer_defaults(address != "" ? address : "127.0.0.1", port, name)
+	if address != "" do net_connect(app, address, port, name)
+
 	// test: tree_v2.vox at the world origin, standing on the terrain (1 voxel = 1 block)
 	if vox_test, ok := vox_mesh_from_data(#load("res/tree_v2.vox"), 1); ok {
-		terrain_ensure_generated(&app.terrain, 0, 0)
-		y := f32(terrain_get_floor(&app.terrain, 0, 0))
+		sim.terrain_ensure_generated(&app.terrain, 0, 0)
+		y := f32(sim.terrain_get_floor(&app.terrain, 0, 0))
 		ecs.add_entity(app.world, components.Position{0, y, 0}, components.Model{src.model_init(vox_test.vertices, vox_test.indices)})
 		delete(vox_test.vertices)
 		delete(vox_test.indices)
@@ -98,6 +132,7 @@ game_init :: proc(app: ^App) {
 }
 
 game_update :: proc(app: ^App) {
+	net_update(app) // snapshots first, so prediction continues from the corrected state
 	player_update(app)
 	camera_update(app)
 	terrain_update(app)
@@ -165,19 +200,19 @@ game_draw :: proc(app: ^App) {
 		}
 	}
 
-	// the player: rotated to face where it walks
-	for arch in ecs.query(app.world, {components.Position, components.Model, game_components.Player}) {
+	// players (local and remote): rotated to face where they walk
+	for arch in ecs.query(app.world, {components.Position, components.Model, game_components.Facing}) {
 		positions := ecs.get_table(app.world, arch, components.Position)
 		models := ecs.get_table(app.world, arch, components.Model)
-		players := ecs.get_table(app.world, arch, game_components.Player)
+		facings := ecs.get_table(app.world, arch, game_components.Facing)
 
 		for i in 0 ..< len(models) {
-			src.model_draw(models[i].value, player_transform(players[i], positions[i]), app.shader)
+			src.model_draw(models[i].value, player_transform(facings[i], positions[i]), app.shader)
 		}
 	}
 
 	// everything else with a model (trees)
-	for arch in ecs.query(app.world, {components.Position, components.Model, ecs.none(game_components.TerrainChunk, game_components.Player)}) {
+	for arch in ecs.query(app.world, {components.Position, components.Model, ecs.none(game_components.TerrainChunk, game_components.Facing)}) {
 		positions := ecs.get_table(app.world, arch, components.Position)
 		models := ecs.get_table(app.world, arch, components.Model)
 
@@ -193,4 +228,8 @@ game_draw :: proc(app: ^App) {
 	src.renderer_end()
     
 	ui_draw(app)
+}
+
+game_shutdown :: proc(app: ^App) {
+	net_shutdown(app) // tells the server we left, so it saves our position
 }

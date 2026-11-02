@@ -1,6 +1,8 @@
 package game_components
 
-TreeType :: enum u8 { Oak, Birch, Pine, Willow, Cactus }
+import "../../sim"
+
+TreeType :: sim.TreeType
 
 Tree::struct{
     type: TreeType,

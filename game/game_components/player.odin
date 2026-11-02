@@ -1,9 +1,14 @@
 package game_components
 
-// marks the player entity and holds its movement state; the position lives in components.Position
-Player :: struct {
-    velocity_y: f32,
-    on_ground:  bool,
-    facing:     f32, // radians around y, follows the movement direction
-    speed:      f32,
+// players are drawn rotated to face where they walk; anything with Facing is drawn that way
+Facing :: struct {
+    radians: f32,
+}
+
+// tags the player this game controls; its movement state lives in game.App.local (sim.PlayerState)
+LocalPlayer :: struct {}
+
+// another player, as seen in server snapshots
+RemotePlayer :: struct {
+    id: u32,
 }

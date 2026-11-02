@@ -1,4 +1,4 @@
-package game
+package sim
 
 import "core:math/noise"
 fbm_noise_2d :: proc(x, z: f64, octaves: int, seed: i64) -> f32 {
