@@ -14,13 +14,13 @@ import "game_components"
 // a chunk is generated (blocks, boulders, tree spots) when the player gets near, meshed once all
 // 8 neighbours are generated (the mesher and AO read one block past the edge), and freed when far away.
 
-WORLD_HEIGHT :: 128
+WORLD_HEIGHT :: 255
 WATER_LEVEL  :: 8   // columns lower than this fill with water
 CHUNK_SIZE   :: 32  // blocks along x and z per chunk; chunks span the full height
 CHUNK_BUILD_BUDGET_MS :: 4 // time per frame spent generating and meshing chunks
 CHUNK_UNLOAD_MARGIN   :: 2 // chunks beyond the load radius + this are freed (avoids load/unload thrash)
 WORLD_CHUNKS :: 5000
-BIOME_BLEND_RADIUS :: 12 // how many blocks the height change between two biomes is spread over
+BIOME_BLEND_RADIUS :: 24 // how many blocks the height change between two biomes is spread over
 // blur_2d runs twice, so a column's blended height depends on biomes up to 2*radius away.
 // generating with this much padding gives every chunk the exact same values along shared borders
 BIOME_BLEND_PAD :: 2 * BIOME_BLEND_RADIUS
@@ -39,7 +39,7 @@ biome_terrain :: proc(biome: BiomeType) -> BiomeTerrain {
 	case .Plains: return {8.5, 2}  // mostly flat
 	case .Desert: return {8.5, 3}  // mostly flat, gentle dunes
 	case .Forest: return {8.5, 4}  // rolling hills
-	case .Tundra: return {9, 50}   // mountains
+	case .Tundra: return {15, 120}   // mountains
 	case .Swamp:  return {3.5, 4}  // mostly below WATER_LEVEL
 	case .Ocean: return {2,3}
 	}
@@ -72,6 +72,7 @@ Chunk :: struct {
 	trees:     [dynamic]TreeSpawn,
 	meshed:    bool,
 	model:     src.Model, // zero when the chunk has no faces
+	entity:    ecs.EntityID, // the chunk's mesh entity (Position, Model, TerrainChunk); only exists when model does
 	entities:  [dynamic]ecs.EntityID, // tree entities, spawned once the chunk is meshed
 }
 
@@ -135,7 +136,8 @@ chunk_in_world :: proc(coord: [2]int) -> bool{
 
 terrain_update :: proc(app: ^App) {
 	t := &app.terrain
-	center := chunk_coord(int(math.floor(app.player.position.x)), int(math.floor(app.player.position.z)))
+	player_pos := player_position(app)
+	center := chunk_coord(int(math.floor(player_pos.x)), int(math.floor(player_pos.z)))
 	terrain_set_load_radius(t, int(app.render_distance / CHUNK_SIZE) + 1)
 
 	// nearest chunk first: generate it and its neighbours, then mesh it. stop when over budget
@@ -200,8 +202,12 @@ chunk_unload :: proc(app: ^App, coord: [2]int) {
 	c, ok := app.terrain.chunks[coord]
 	if !ok do return
 
+	// removed by id, so only this chunk's own entities go
 	for e in c.entities do ecs.remove_entity(app.world, e)
-	if c.model.VAO != 0 do src.model_destroy(&c.model)
+	if c.model.VAO != 0 {
+		ecs.remove_entity(app.world, c.entity)
+		src.model_destroy(&c.model)
+	}
 	delete(c.entities)
 	delete(c.trees)
 	delete(c.blocks.blocks)
@@ -403,7 +409,14 @@ chunk_mesh :: proc(app: ^App, c: ^Chunk) {
 		mesh := greedy_mesh_region(padded, {1, 0, 1}, {CHUNK_SIZE, top, CHUNK_SIZE})
 		defer delete(mesh.vertices)
 		defer delete(mesh.indices)
-		if len(mesh.indices) > 0 do c.model = src.model_init(mesh.vertices, mesh.indices)
+		if len(mesh.indices) > 0 {
+			c.model = src.model_init(mesh.vertices, mesh.indices)
+			c.entity = ecs.add_entity(app.world,
+				components.Position{c.origin.x, c.origin.y, c.origin.z},
+				components.Model{c.model},
+				game_components.TerrainChunk{c.coord},
+			)
+		}
 	}
 
 	// trees share the pre-generated models from tree_models_init
@@ -415,9 +428,9 @@ chunk_mesh :: proc(app: ^App, c: ^Chunk) {
 	}
 }
 
-// horizontal distance from p to the nearest point of the chunk's footprint
-chunk_distance :: proc(c: ^Chunk, p: [3]f32) -> f32 {
-	dx := max(c.origin.x - p.x, 0, p.x - (c.origin.x + CHUNK_SIZE))
-	dz := max(c.origin.z - p.z, 0, p.z - (c.origin.z + CHUNK_SIZE))
+// horizontal distance from p to the nearest point of the footprint of the chunk at origin
+chunk_distance :: proc(origin: [3]f32, p: [3]f32) -> f32 {
+	dx := max(origin.x - p.x, 0, p.x - (origin.x + CHUNK_SIZE))
+	dz := max(origin.z - p.z, 0, p.z - (origin.z + CHUNK_SIZE))
 	return math.sqrt(dx * dx + dz * dz)
 }

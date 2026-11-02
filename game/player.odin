@@ -4,47 +4,58 @@ import "core:math"
 import "core:math/linalg"
 import "../src"
 import "../src/input"
+import ecs "../odecs/src"
+import "../src/components"
+import "game_components"
 
 PLAYER_SIZE    :: 0.8  // cube edge length in world units (one block = 1)
 PLAYER_GRAVITY :: 25.0
 PLAYER_JUMP    :: 8.0
 PLAYER_STEP    :: 1.0  // highest ledge the player walks up without jumping
 
-Player :: struct {
-	position:   [3]f32, // bottom center of the cube
-	velocity_y: f32,
-	on_ground:  bool,
-	facing:     f32, // radians around y, follows the movement direction
-	speed:      f32,
-	model:      src.Model,
-}
+Player :: game_components.Player
 
+// the player is an entity with Position (bottom center of the cube), Model and Player.
+// player_spawn puts it on the terrain once the world exists
 player_init :: proc(app: ^App) {
 	mesh := player_cube_mesh()
 	defer delete(mesh.vertices)
 	defer delete(mesh.indices)
 
-	app.player = Player {
-		speed = 6,
-		model = src.model_init(mesh.vertices, mesh.indices),
-	}
-	player_spawn(app, 0.5, 0.5)
+	app.player_entity = ecs.add_entity(app.world,
+		components.Position{0.5, 0, 0.5},
+		components.Model{src.model_init(mesh.vertices, mesh.indices)},
+		Player{speed = 6},
+	)
+}
+
+// the player's components; fetch these again after adding or removing entities
+player_get :: proc(app: ^App) -> (p: ^Player, pos: ^components.Position) {
+	return ecs.get_component(app.world, app.player_entity, Player), ecs.get_component(app.world, app.player_entity, components.Position)
+}
+
+player_position :: proc(app: ^App) -> [3]f32 {
+	_, pos := player_get(app)
+	return {pos.x, pos.y, pos.z}
 }
 
 // puts the player on top of the terrain at x, z
 player_spawn :: proc(app: ^App, x, z: f32) {
 	terrain_ensure_generated(&app.terrain, int(math.floor(x)), int(math.floor(z)))
-	app.player.position = {x, player_floor(&app.terrain, x, z), z}
-	app.player.velocity_y = 0
+	p, pos := player_get(app)
+	pos^ = {x, player_floor(&app.terrain, x, z), z}
+	p.velocity_y = 0
 }
 
 player_update :: proc(app: ^App) {
-	p := &app.player
+	p, pos := player_get(app)
+	position := [3]f32{pos.x, pos.y, pos.z}
+	defer pos^ = {position.x, position.y, position.z}
 	cam := &app.camera
 	dt := app.dt
 
 	// wait for the ground to stream in instead of falling through it
-	if !terrain_loaded(&app.terrain, int(math.floor(p.position.x)), int(math.floor(p.position.z))) do return
+	if !terrain_loaded(&app.terrain, int(math.floor(position.x)), int(math.floor(position.z))) do return
 
 	// WASD moves relative to where the camera looks
 	forward := linalg.normalize([3]f32{cam.front.x, 0, cam.front.z})
@@ -62,8 +73,8 @@ player_update :: proc(app: ^App) {
 
 		// move each axis separately so the cube slides along walls instead of sticking
 		step := move * p.speed * dt
-		player_try_move(app, {step.x, 0, 0})
-		player_try_move(app, {0, 0, step.z})
+		player_try_move(app, p, &position, {step.x, 0, 0})
+		player_try_move(app, p, &position, {0, 0, step.z})
 	}
 
 	if p.on_ground && input.is_key_down(cam.window_handle, input.KEY_SPACE) {
@@ -72,26 +83,25 @@ player_update :: proc(app: ^App) {
 	}
 
 	p.velocity_y -= PLAYER_GRAVITY * dt
-	p.position.y += p.velocity_y * dt
+	position.y += p.velocity_y * dt
 
-	floor := player_floor(&app.terrain, p.position.x, p.position.z)
-	p.on_ground = p.position.y <= floor
+	floor := player_floor(&app.terrain, position.x, position.z)
+	p.on_ground = position.y <= floor
 	if p.on_ground {
-		p.position.y = floor
+		position.y = floor
 		p.velocity_y = 0
 	}
 }
 
-player_try_move :: proc(app: ^App, delta: [3]f32) {
-	p := &app.player
-	next := p.position + delta
+player_try_move :: proc(app: ^App, p: ^Player, position: ^[3]f32, delta: [3]f32) {
+	next := position^ + delta
 	if !terrain_loaded(&app.terrain, int(math.floor(next.x)), int(math.floor(next.z))) do return // edge of the loaded world
 
 	floor := player_floor(&app.terrain, next.x, next.z)
-	if floor > p.position.y + PLAYER_STEP do return // wall
+	if floor > position.y + PLAYER_STEP do return // wall
 
-	p.position = next
-	if p.on_ground && floor > p.position.y do p.position.y = floor // step up
+	position^ = next
+	if p.on_ground && floor > position.y do position.y = floor // step up
 }
 
 // highest terrain surface under any corner of the cube
@@ -106,8 +116,8 @@ player_floor :: proc(t: ^Terrain, x, z: f32) -> f32 {
 	return f32(floor)
 }
 
-player_transform :: proc(p: Player) -> matrix[4, 4]f32 {
-	return linalg.matrix4_translate(p.position) * linalg.matrix4_rotate(p.facing, [3]f32{0, 1, 0})
+player_transform :: proc(p: Player, pos: components.Position) -> matrix[4, 4]f32 {
+	return linalg.matrix4_translate([3]f32{pos.x, pos.y, pos.z}) * linalg.matrix4_rotate(p.facing, [3]f32{0, 1, 0})
 }
 
 // unit cube with its base at y=0; the +z face is lighter so you can see which way it faces

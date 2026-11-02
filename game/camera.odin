@@ -73,17 +73,18 @@ camera_update :: proc(app: ^App) {
 	src.camera_update_front(camera)
 
 	// sit behind the player, looking at the middle of the cube
-	if app.player.on_ground {
+	player, player_pos := player_get(app)
+	if player.on_ground {
 		orbit.follow_y = math.lerp(
 			orbit.follow_y,
-			app.player.position.y,
+			player_pos.y,
 			1 - math.exp(-5 * app.dt),
 		)
 	}
 	target := [3]f32 {
-		app.player.position.x,
+		player_pos.x,
 		orbit.follow_y + PLAYER_SIZE * 0.5,
-		app.player.position.z,
+		player_pos.z,
 	}
 	//target := app.player.position + {0, PLAYER_SIZE * 0.5, 0}
 	camera.position = target - camera.front * orbit.distance

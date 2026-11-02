@@ -4,7 +4,7 @@ import "core:math/noise"
 fbm_noise_2d :: proc(x, z: f64, octaves: int, seed: i64) -> f32 {
     total: f32 = 0
     amplitude: f32 = 1
-    frequency: f64 = 0.02
+    frequency: f64 = 0.01
     max_value: f32 = 0
 
     for i in 0..<octaves {

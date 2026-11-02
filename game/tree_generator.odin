@@ -67,7 +67,7 @@ generate_tree_grid :: proc(type: TreeType, seed: u64) -> VoxelGrid {
     case .Birch:  return generate_birch()
     case .Pine:   return generate_pine()
     case .Willow: return generate_willow()
-    case .Cactus: return generate_cactus()
+    case .Cactus: return {}//generate_cactus()
     }
     return {}
 }
@@ -82,33 +82,33 @@ tree_center :: proc(g: VoxelGrid) -> f32 {
 }
 
 generate_oak :: proc() -> VoxelGrid {
-    g := voxel_grid_init(11, 10, 11)
+    g := voxel_grid_init(15, 19, 15)          // fits 10 wide x 16 tall with margin
     c := tree_center(g)
-    h := f32(4 + rand.int_max(2))
+    h := f32(10 + rand.int_max(2))            // trunk 10–11
     top := [3]f32{c, h, c}
 
-    tree_line(&g, {c, 0, c}, top, 1.2, .Wood)
+    tree_line(&g, {c, 0, c}, top, 1.2, .Wood) // 1.5 = solid 3x3 trunk
 
     // branches leave the upper trunk and each end in a leaf clump
     branches := 2 + rand.int_max(3)
     for i in 0..<branches {
         angle := f32(i) / f32(branches) * math.TAU + rand.float32_range(-0.4, 0.4)
         start := [3]f32{c, h * rand.float32_range(0.6, 0.9), c}
-        length := rand.float32_range(1.6, 1.8)
-        end := start + {math.cos(angle) * length, rand.float32_range(0.6, 1.2), math.sin(angle) * length}
+        length := rand.float32_range(1.5, 2)
+        end := start + {math.cos(angle) * length, rand.float32_range(1, 2), math.sin(angle) * length}
 
         tree_line(&g, start, end, 0.9, .Wood)
-        r := rand.float32_range(1.5, 2)
+        r := rand.float32_range(2.5, 3)       // length + r <= 5, so width stays <= 10
         tree_blob(&g, end, {r, r, r}, .Leaves, .Leaves_Dark)
     }
-    tree_blob(&g, top + {0, 0.5, 0}, {4, 4, 4}, .Leaves, .Leaves_Dark)
+    tree_blob(&g, top + {0, 0.5, 0}, {5, 4.5, 5}, .Leaves, .Leaves_Dark) // 10 wide; top at h + 5 = 15–16
     return g
 }
 
 generate_birch :: proc() -> VoxelGrid {
-    g := voxel_grid_init(9, 10, 9)
+    g := voxel_grid_init(13, 19, 13)          // fits 11 wide x 16 tall with margin
     c := tree_center(g)
-    h := f32(4 + rand.int_max(2))
+    h := f32(10 + rand.int_max(2))            // trunk 10–11
 
     tree_line(&g, {c, 0, c}, {c, h, c}, 0.9, .Birch_Wood)
 
@@ -117,28 +117,28 @@ generate_birch :: proc() -> VoxelGrid {
         if b == .Birch_Wood && rand.float32() < 0.25 do b = .Birch_Bark
     }
 
-    // tall narrow canopy with a couple of side clumps
-    canopy := [3]f32{c, h * 0.8 + 0.5, c}
-    tree_blob(&g, canopy, {1.5, 2.5, 1.5}, .Birch_Leaves, .Leaves)
+    // tall narrow canopy with a couple of side clumps; top at h*0.8 + 1.5 + 5.5 = 15–16
+    canopy := [3]f32{c, h * 0.8 + 1.5, c}
+    tree_blob(&g, canopy, {3.5, 5.5, 3.5}, .Birch_Leaves, .Leaves)
     for _ in 0..<2 {
         angle := rand.float32() * math.TAU
-        p := canopy + {math.cos(angle) * 1.2, rand.float32_range(-1, 0.5), math.sin(angle) * 1.2}
-        tree_blob(&g, p, {1.3, 1.3, 1.3}, .Birch_Leaves, .Leaves)
+        p := canopy + {math.cos(angle) * 2, rand.float32_range(-2, 1), math.sin(angle) * 2}
+        tree_blob(&g, p, {2.5, 2.5, 2.5}, .Birch_Leaves, .Leaves) // offset 2 + r 2.5 keeps width <= 11
     }
     return g
 }
 
 generate_pine :: proc() -> VoxelGrid {
-    g := voxel_grid_init(9, 10, 9)
+    g := voxel_grid_init(13, 18, 13)          // fits 11 wide x 16 tall with margin
     c := tree_center(g)
-    h := f32(5 + rand.int_max(2))
+    h := f32(13 + rand.int_max(2))            // trunk 13–14, tip at 15–16
     top := h + 1
-    max_r := rand.float32_range(2, 2.5)
+    max_r := rand.float32_range(3.8, 4.2)     // widest tier radius ~5, so width <= 11
 
     tree_line(&g, {c, 0, c}, {c, h, c}, 0.9, .Wood)
 
     // one-voxel-thick tiers every 2 blocks, shrinking towards the top
-    y0 := f32(1 + rand.int_max(2)) + 0.5
+    y0 := f32(2 + rand.int_max(2)) + 0.5
     for y := y0; y < top; y += 2 {
         t := (y - y0) / (top - y0)
         r := max_r * (1 - t) + 0.8
@@ -149,9 +149,9 @@ generate_pine :: proc() -> VoxelGrid {
 }
 
 generate_willow :: proc() -> VoxelGrid {
-    g := voxel_grid_init(9, 7, 9)
+    g := voxel_grid_init(13, 19, 13)          // fits 11 wide x 16 tall with margin
     c := tree_center(g)
-    h := f32(2 + rand.int_max(2))
+    h := f32(10 + rand.int_max(2))            // trunk 10–11
     lean := [2]int{rand.int_max(3) - 1, rand.int_max(3) - 1} // leans up to 1 block, staying on voxel centers
     top := [3]f32{c + f32(lean.x), h, c + f32(lean.y)}
 
@@ -159,29 +159,31 @@ generate_willow :: proc() -> VoxelGrid {
     tree_line(&g, {c, 0, c}, {c, 1, c}, 0.9, .Wood)
     tree_line(&g, {c, 1, c}, top, 0.9, .Wood)
 
-    dome := top + {0, 1, 0}
-    dome_r := [3]f32{2.5, 1.2, 2.5}
+    // dome top at h + 1.5 + 3 = 15–16; radius 4 + lean 1 keeps width <= 11
+    dome := top + {0, 1.5, 0}
+    dome_r := [3]f32{4, 3, 4}
     tree_blob(&g, dome, dome_r, .Willow_Leaves, .Leaves)
 
     // single-voxel strands hanging from the underside of the dome
     for _ in 0..<10 {
         angle := rand.float32() * math.TAU
-        d := rand.float32_range(1, 2.2)
+        d := rand.float32_range(1.5, 3.5)
         x := math.floor(dome.x + math.cos(angle) * d) + 0.5
         z := math.floor(dome.z + math.sin(angle) * d) + 0.5
         bottom := dome.y - 0.5
-        length := f32(1 + rand.int_max(2))
+        length := f32(3 + rand.int_max(5))
         tree_line(&g, {x, bottom, z}, {x, max(bottom - length, 0.5), z}, 0.5, .Willow_Leaves, replace = false)
     }
     return g
 }
 
 generate_cactus :: proc() -> VoxelGrid {
-    g := voxel_grid_init(5, 6, 5)
+    g := voxel_grid_init(13, 18, 13)          // fits 11 wide x 16 tall with margin
     c := tree_center(g)
-    h := f32(3 + rand.int_max(2))
+    h := f32(15 + rand.int_max(2))            // 15–16 tall
 
-    tree_line(&g, {c, 0, c}, {c, h - 0.5, c}, 0.5, .Cactus)
+    // radius 1.5 = solid 3x3; the line stops 1.5 short since the rounded end adds that much
+    tree_line(&g, {c, 0, c}, {c, h - 1.5, c}, 1.5, .Cactus)
 
     // arms go sideways then up; a second arm always points the opposite way
     dirs := [4][3]f32{{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}}
@@ -189,10 +191,10 @@ generate_cactus :: proc() -> VoxelGrid {
     arms := rand.int_max(3)
     for i in 0..<arms {
         dir := dirs[i == 0 ? first : first ~ 1] // first ~ 1 flips +x<->-x and +z<->-z
-        start := [3]f32{c, 1.5, c}
-        elbow := start + dir
-        tree_line(&g, start, elbow, 0.5, .Cactus)
-        tree_line(&g, elbow, elbow + {0, f32(1 + rand.int_max(2)), 0}, 0.5, .Cactus)
+        start := [3]f32{c, f32(5 + rand.int_max(4)) + 0.5, c}
+        elbow := start + dir * 4               // 4 out + 1 radius = 5 each side, width <= 11
+        tree_line(&g, start, elbow, 1.5, .Cactus)
+        tree_line(&g, elbow, elbow + {0, f32(3 + rand.int_max(4)), 0}, 1.5, .Cactus)
     }
     return g
 }

@@ -42,14 +42,18 @@ is_solid :: proc(id: BlockID) -> bool { return id != .Air }
 // water is see-through-ish, so it shouldn't darken what's next to it
 is_occluder :: proc(id: BlockID) -> bool { return id != .Air && id != .Water }
 
-greedy_mesh_volume :: proc(g: VoxelGrid) -> MeshData {
-    return greedy_mesh_region(g, {0, 0, 0}, {g.width, g.height, g.depth})
+// palette: when set, the grid holds palette indices (e.g. from a .vox model) instead of BlockIDs;
+// 0 is still empty, and colors come from the palette instead of block_color
+VoxPalette :: [256][3]f32
+
+greedy_mesh_volume :: proc(g: VoxelGrid, palette: ^VoxPalette = nil) -> MeshData {
+    return greedy_mesh_region(g, {0, 0, 0}, {g.width, g.height, g.depth}, palette)
 }
 
 // meshes the box [origin, origin+dims) of g. vertex positions are relative to origin.
 // blocks outside the box are still read, so faces hidden by a neighbouring chunk are culled,
 // but a face is only emitted by the chunk that owns its solid block (no duplicates at borders)
-greedy_mesh_region :: proc(g: VoxelGrid, origin, dims: [3]int) -> MeshData {
+greedy_mesh_region :: proc(g: VoxelGrid, origin, dims: [3]int, palette: ^VoxPalette = nil) -> MeshData {
     mesh: MeshData
 
     // sweep each of the 3 axes, both directions (+/-) => 6 total passes
@@ -79,9 +83,9 @@ greedy_mesh_region :: proc(g: VoxelGrid, origin, dims: [3]int) -> MeshData {
 
                         cell: MaskCell
                         if back == 0 && x[axis] >= 0 && is_solid(a) && !is_solid(b) {
-                            cell = {a, face_ao(g, wb, u, v)} // face pointing +axis, owned by block a
+                            cell = {a, face_ao(g, wb, u, v, palette != nil)} // face pointing +axis, owned by block a
                         } else if back == 1 && xb[axis] < dims[axis] && is_solid(b) && !is_solid(a) {
-                            cell = {b, face_ao(g, wa, u, v)} // face pointing -axis, owned by block b
+                            cell = {b, face_ao(g, wa, u, v, palette != nil)} // face pointing -axis, owned by block b
                         }
                         mask[n] = cell
                         n += 1
@@ -127,7 +131,7 @@ greedy_mesh_region :: proc(g: VoxelGrid, origin, dims: [3]int) -> MeshData {
                         du: [3]int; du[u] = w
                         dv: [3]int; dv[v] = h
 
-                        emit_quad(&mesh, base, du, dv, axis, back == 1, cell)
+                        emit_quad(&mesh, base, du, dv, axis, back == 1, cell, palette)
 
                         // clear mask cells we just consumed
                         for l in 0..<h {
@@ -150,7 +154,9 @@ greedy_mesh_region :: proc(g: VoxelGrid, origin, dims: [3]int) -> MeshData {
 // classic voxel AO: for each corner of the face, look at the two edge neighbours and the
 // diagonal neighbour in the layer in front of the face (f = the air voxel the face looks into).
 // corner order matches emit_quad: (-u,-v), (+u,-v), (+u,+v), (-u,+v)
-face_ao :: proc(g: VoxelGrid, f: [3]int, u, v: int) -> (ao: [4]u8) {
+face_ao :: proc(g: VoxelGrid, f: [3]int, u, v: int, palette_mode := false) -> (ao: [4]u8) {
+    // with a palette the cells aren't BlockIDs, so every solid cell occludes (no water special case)
+    occludes :: proc(id: BlockID, palette_mode: bool) -> bool { return palette_mode ? is_solid(id) : is_occluder(id) }
     corners := [4][2]int{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}}
     for c, i in corners {
         du: [3]int; du[u] = c.x
@@ -158,9 +164,9 @@ face_ao :: proc(g: VoxelGrid, f: [3]int, u, v: int) -> (ao: [4]u8) {
         p1 := f + du
         p2 := f + dv
         p3 := f + du + dv
-        side1 := is_occluder(voxel_grid_get(g, p1.x, p1.y, p1.z))
-        side2 := is_occluder(voxel_grid_get(g, p2.x, p2.y, p2.z))
-        corner := is_occluder(voxel_grid_get(g, p3.x, p3.y, p3.z))
+        side1 := occludes(voxel_grid_get(g, p1.x, p1.y, p1.z), palette_mode)
+        side2 := occludes(voxel_grid_get(g, p2.x, p2.y, p2.z), palette_mode)
+        corner := occludes(voxel_grid_get(g, p3.x, p3.y, p3.z), palette_mode)
         if side1 && side2 {
             ao[i] = 0
         } else {
@@ -170,7 +176,7 @@ face_ao :: proc(g: VoxelGrid, f: [3]int, u, v: int) -> (ao: [4]u8) {
     return
 }
 
-emit_quad :: proc(mesh: ^MeshData, base, du, dv: [3]int, axis: int, negate_face: bool, cell: MaskCell) {
+emit_quad :: proc(mesh: ^MeshData, base, du, dv: [3]int, axis: int, negate_face: bool, cell: MaskCell, palette: ^VoxPalette = nil) {
     p0 := [3]f32{f32(base.x), f32(base.y), f32(base.z)}
     p1 := p0 + [3]f32{f32(du.x), f32(du.y), f32(du.z)}
     p2 := p1 + [3]f32{f32(dv.x), f32(dv.y), f32(dv.z)}
@@ -179,7 +185,7 @@ emit_quad :: proc(mesh: ^MeshData, base, du, dv: [3]int, axis: int, negate_face:
     normal: [3]f32
     normal[axis] = negate_face ? -1 : 1
 
-    color := block_color(cell.block)
+    color := palette != nil ? palette[u8(cell.block)] : block_color(cell.block)
     base_index := u32(len(mesh.vertices) / 9)
 
     a := cell.ao

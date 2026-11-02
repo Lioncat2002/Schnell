@@ -11,6 +11,7 @@ import "../odin-imgui/imgui_impl_glfw"
 import "../odin-imgui/imgui_impl_opengl3"
 import "../src"
 import "../src/components"
+import "game_components"
 
 App :: struct {
 	world:          ^ecs.World,
@@ -28,7 +29,7 @@ App :: struct {
 	moisture_seed:	   i32,
 	tree_seed:	   i32,
 	terrain:	   Terrain, // streamed chunks around the player
-	player:		   Player,
+	player_entity:  ecs.EntityID, // has Position, Model and Player
 	render_distance: f32, // chunks and trees further than this from the player aren't drawn
 }
 
@@ -65,12 +66,22 @@ game_init :: proc(app: ^App) {
 	src.signal_connect(&app.noise_switch_event, proc(e: NoiseSwitchEvent) {
 		// frees all chunks (and their trees); terrain_update streams the new world back in
 		terrain_reset(e.app, int(e.app.seed))
-		player_spawn(e.app, e.app.player.position.x, e.app.player.position.z) // back on top of the new terrain
+		pos := player_position(e.app)
+		player_spawn(e.app, pos.x, pos.z) // back on top of the new terrain
 		fmt.println("Message: ", e.message)
 	})
 
+	player_init(app) // before the first world reset, which spawns the player on the terrain
 	src.signal_emit(&app.noise_switch_event, NoiseSwitchEvent{"Noise switch button clicked!", app})
-	player_init(app)
+
+	// test: tree_v2.vox at the world origin, standing on the terrain (1 voxel = 1 block)
+	if vox_test, ok := vox_mesh_from_data(#load("res/tree_v2.vox"), 1); ok {
+		terrain_ensure_generated(&app.terrain, 0, 0)
+		y := f32(terrain_get_floor(&app.terrain, 0, 0))
+		ecs.add_entity(app.world, components.Position{0, y, 0}, components.Model{src.model_init(vox_test.vertices, vox_test.indices)})
+		delete(vox_test.vertices)
+		delete(vox_test.indices)
+	}
 
     ui_init()
 	//io.ConfigFlags += {.ViewportsEnable}
@@ -116,7 +127,7 @@ game_draw :: proc(app: ^App) {
 			src.model_draw(models[i].value, model_mat, app.outline_shader)
 		}
 	}
-	src.model_draw(app.player.model, player_transform(app.player), app.outline_shader)
+	// the player is in the query above
 
 	src.renderer_flush()
 	src.cull_face(src.FACE_BACK) // restore normal culling
@@ -135,17 +146,38 @@ game_draw :: proc(app: ^App) {
 	src.shader_load_uniform_vec3(app.shader, "uAmbientColor", {0.35, 0.35, 0.4})
 	// fog fades things out before they hit the render distance, so culling doesn't pop
 	src.shader_load_uniform_vec3(app.shader, "uFogColor", {app.color.r, app.color.g, app.color.b})
-	src.shader_load_uniform_vec3(app.shader, "uFogCenter", app.player.position)
+	center := player_position(app)
+	src.shader_load_uniform_vec3(app.shader, "uFogCenter", center)
 	src.shader_load_uniform_float(app.shader, "uFogStart", app.render_distance * 0.7)
 	src.shader_load_uniform_float(app.shader, "uFogEnd", app.render_distance)
 
-	center := app.player.position
-	for _, c in app.terrain.chunks {
-		if c.model.VAO == 0 || chunk_distance(c, center) > app.render_distance do continue
-		src.model_draw(c.model, linalg.matrix4_translate(c.origin), app.shader)
+	// each kind of entity is drawn by its own query, told apart by its tag component
+
+	// terrain chunks: culled by their whole footprint, not just the corner position
+	for arch in ecs.query(app.world, {components.Position, components.Model, game_components.TerrainChunk}) {
+		positions := ecs.get_table(app.world, arch, components.Position)
+		models := ecs.get_table(app.world, arch, components.Model)
+
+		for i in 0 ..< len(models) {
+			origin := [3]f32{positions[i].x, positions[i].y, positions[i].z}
+			if chunk_distance(origin, center) > app.render_distance do continue
+			src.model_draw(models[i].value, linalg.matrix4_translate(origin), app.shader)
+		}
 	}
 
-	for arch in ecs.query(app.world, {components.Position, components.Model}) {
+	// the player: rotated to face where it walks
+	for arch in ecs.query(app.world, {components.Position, components.Model, game_components.Player}) {
+		positions := ecs.get_table(app.world, arch, components.Position)
+		models := ecs.get_table(app.world, arch, components.Model)
+		players := ecs.get_table(app.world, arch, game_components.Player)
+
+		for i in 0 ..< len(models) {
+			src.model_draw(models[i].value, player_transform(players[i], positions[i]), app.shader)
+		}
+	}
+
+	// everything else with a model (trees)
+	for arch in ecs.query(app.world, {components.Position, components.Model, ecs.none(game_components.TerrainChunk, game_components.Player)}) {
 		positions := ecs.get_table(app.world, arch, components.Position)
 		models := ecs.get_table(app.world, arch, components.Model)
 
@@ -157,7 +189,6 @@ game_draw :: proc(app: ^App) {
 			src.model_draw(models[i].value, model_mat, app.shader)	
 		}
 	}
-	src.model_draw(app.player.model, player_transform(app.player), app.shader)
 	// Normal Pass End
 	src.renderer_end()
     
