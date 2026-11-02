@@ -35,7 +35,7 @@ biome_id_by_nearest_cell :: proc(x, z: f32, seed: int, biome_count: int) -> int 
 
     // hash the OWNING CELL's coordinates to deterministically pick a biome index
     h := u32(owning_cell.x * 92837111 + owning_cell.y * 689287499 + seed)
-    return int(h % 10)//u32(biome_count))
+    return int(h % 15)//u32(biome_count))
 }
 
 get_biome :: proc(x, z: int, seed: int) -> BiomeType {
