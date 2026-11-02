@@ -3,7 +3,7 @@ package game
 import "../src/noise"
 import "core:math"
 import "core:math/linalg"
-BiomeType :: enum u8 { Plains, Desert, Forest, Tundra, Swamp }
+BiomeType :: enum u8 { Plains, Desert, Forest, Tundra, Swamp, Ocean }
 
 get_temperature :: proc(x, z: int, seed: int) -> f32 {
     return fbm_noise_2d(f64(x) * 0.3, f64(z) * 0.3, 3, i64(seed)) // different seed & lower frequency than terrain
@@ -35,7 +35,7 @@ biome_id_by_nearest_cell :: proc(x, z: f32, seed: int, biome_count: int) -> int 
 
     // hash the OWNING CELL's coordinates to deterministically pick a biome index
     h := u32(owning_cell.x * 92837111 + owning_cell.y * 689287499 + seed)
-    return int(h % u32(biome_count))
+    return int(h % 10)//u32(biome_count))
 }
 
 get_biome :: proc(x, z: int, seed: int) -> BiomeType {
@@ -48,6 +48,7 @@ get_biome :: proc(x, z: int, seed: int) -> BiomeType {
     case 2: return .Forest
     case 3: return .Tundra
     case 4: return .Swamp
+    case 5..<10: return .Ocean 
     }
     return .Plains
 }

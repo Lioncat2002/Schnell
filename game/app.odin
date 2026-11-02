@@ -52,7 +52,9 @@ game_init :: proc(app: ^App) {
 
 	app.camera = src.camera_init(app.width / app.height, app.window_handle)
 	camera_init_isometric(&app.camera)
-	app.render_distance = 120
+	app.render_distance = 800
+	app.seed = 57
+	app.tree_seed = 57
 
 	
 

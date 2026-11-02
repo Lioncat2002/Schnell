@@ -27,7 +27,7 @@ orbit: struct {
 camera_init_isometric :: proc(camera: ^src.Camera) {
 	camera.yaw = ISO_YAW
 	camera.pitch = ISO_PITCH
-	orbit.distance = 40
+	orbit.distance = 20
 }
 
 camera_update :: proc(app: ^App) {

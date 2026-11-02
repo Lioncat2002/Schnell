@@ -75,7 +75,7 @@ voxel_grid_from_heightmap :: proc(width, depth, max_height: int) -> VoxelGrid {
 
 surface_block_for_biome :: proc(biome: BiomeType) -> BlockID {
     switch biome {
-    case .Desert:  return .Sand
+    case .Desert, .Ocean:  return .Sand
     case .Tundra:  return .Snow
     case .Swamp:   return .Dirt
     case .Plains, .Forest: return .Grass

@@ -14,19 +14,19 @@ import "game_components"
 // a chunk is generated (blocks, boulders, tree spots) when the player gets near, meshed once all
 // 8 neighbours are generated (the mesher and AO read one block past the edge), and freed when far away.
 
-WORLD_HEIGHT :: 48
+WORLD_HEIGHT :: 128
 WATER_LEVEL  :: 8   // columns lower than this fill with water
 CHUNK_SIZE   :: 32  // blocks along x and z per chunk; chunks span the full height
 CHUNK_BUILD_BUDGET_MS :: 4 // time per frame spent generating and meshing chunks
 CHUNK_UNLOAD_MARGIN   :: 2 // chunks beyond the load radius + this are freed (avoids load/unload thrash)
-
+WORLD_CHUNKS :: 5000
 BIOME_BLEND_RADIUS :: 12 // how many blocks the height change between two biomes is spread over
 // blur_2d runs twice, so a column's blended height depends on biomes up to 2*radius away.
 // generating with this much padding gives every chunk the exact same values along shared borders
 BIOME_BLEND_PAD :: 2 * BIOME_BLEND_RADIUS
 
 BOULDER_ATTEMPTS_PER_CHUNK :: 3
-TREE_ATTEMPTS_PER_CHUNK    :: 35
+TREE_ATTEMPTS_PER_CHUNK    :: 10
 
 // how a biome shapes the ground: height = base + amplitude * noise(0..1)
 BiomeTerrain :: struct {
@@ -36,11 +36,12 @@ BiomeTerrain :: struct {
 
 biome_terrain :: proc(biome: BiomeType) -> BiomeTerrain {
 	switch biome {
-	case .Plains: return {8.5, 3}  // mostly flat
+	case .Plains: return {8.5, 2}  // mostly flat
 	case .Desert: return {8.5, 3}  // mostly flat, gentle dunes
-	case .Forest: return {8.5, 9}  // rolling hills
-	case .Tundra: return {9, 28}   // mountains
+	case .Forest: return {8.5, 4}  // rolling hills
+	case .Tundra: return {9, 50}   // mountains
 	case .Swamp:  return {3.5, 4}  // mostly below WATER_LEVEL
+	case .Ocean: return {2,3}
 	}
 	return {8, 3}
 }
@@ -53,6 +54,7 @@ boulder_chance :: proc(biome: BiomeType) -> f32 {
 	case .Forest: return 0.25
 	case .Swamp:  return 0.1
 	case .Desert: return 0.05
+	case .Ocean: return 0
 	}
 	return 0
 }
@@ -121,7 +123,12 @@ terrain_get_ground :: proc(t: ^Terrain, x, z: int) -> int {
 // generates the chunk under world position x, z right now (used when spawning the player)
 terrain_ensure_generated :: proc(t: ^Terrain, x, z: int) {
 	coord := chunk_coord(x, z)
-	if coord not_in t.chunks do chunk_generate(t, coord)
+	if chunk_in_world(coord) &&coord not_in t.chunks do chunk_generate(t, coord)
+}
+
+chunk_in_world :: proc(coord: [2]int) -> bool{
+	half:: WORLD_CHUNKS/2
+	return coord.x>=-half && coord.x < half && coord.y >= -half && coord.y < half
 }
 
 // --- streaming ---
@@ -139,12 +146,14 @@ terrain_update :: proc(app: ^App) {
 
 	work: for offset in t.load_order {
 		coord := center + offset
+		if !chunk_in_world(coord) do continue
+
 		if c, ok := t.chunks[coord]; ok && c.meshed do continue
 
 		for dz in -1..=1 {
 			for dx in -1..=1 {
 				n := coord + {dx, dz}
-				if n in t.chunks do continue
+				if n in t.chunks || !chunk_in_world(n) do continue
 				chunk_generate(t, n)
 				if over_budget(start) do break work
 			}

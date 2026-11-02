@@ -124,6 +124,8 @@ tree_type_for_biome :: proc(biome: BiomeType) -> (type: TreeType, ok: bool) {
         if r < 0.15 do return .Willow, true
     case .Desert:
         if r < 0.03 do return .Cactus, true
+    case .Ocean:
+        fallthrough
     }
     return {}, false
 }
