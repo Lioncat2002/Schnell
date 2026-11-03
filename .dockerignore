@@ -1,0 +1,10 @@
+# keep the build context small: the server image only needs server/, sim/ and src/
+.git
+odin-imgui
+odecs
+game
+tools
+docs
+*.bin
+players.json
+imgui.ini
