@@ -109,7 +109,7 @@ game_init :: proc(app: ^App) {
 	if address != "" do net_connect(app, address, port, name)
 
 	// test: tree_v2.vox at the world origin, standing on the terrain (1 voxel = 1 block)
-	if vox_test, ok := vox_mesh_from_data(#load("res/tree_v2.vox"), 1); ok {
+	if vox_test, ok := vox_mesh_from_data(#load("res/test_house.vox"), 1); ok {
 		sim.terrain_ensure_generated(&app.terrain, 0, 0)
 		y := f32(sim.terrain_get_floor(&app.terrain, 0, 0))
 		ecs.add_entity(app.world, components.Position{0, y, 0}, components.Model{src.model_init(vox_test.vertices, vox_test.indices)})

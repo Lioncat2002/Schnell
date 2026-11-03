@@ -1,11 +1,11 @@
 package game
 
 import im "../odin-imgui"
+import "../sim"
 import "../src"
 import "../src/input"
 import "core:math"
 import "vendor:glfw"
-import "../sim"
 
 // camera orbiting the player, starting at an isometric angle.
 // right mouse drag rotates around the player; the mouse wheel or +/- zoom in and out
@@ -57,17 +57,10 @@ camera_update :: proc(app: ^App) {
 	delta := mouse - orbit.last_mouse
 	orbit.last_mouse = mouse
 
-	right_down := input.is_mouse_down(camera.window_handle, glfw.MOUSE_BUTTON_RIGHT)
-	if !right_down {
-		orbit.rotating = false
-	} else if !orbit.rotating && !io.WantCaptureMouse {
-		orbit.rotating = true
-		delta = {} // no jump from wherever the cursor was last frame
-	}
-	if orbit.rotating {}
-		camera.yaw += f32(delta.x) * CAMERA_MOUSE_SENSITIVITY
-		camera.pitch -= f32(delta.y) * CAMERA_MOUSE_SENSITIVITY
-	
+
+	camera.yaw += f32(delta.x) * CAMERA_MOUSE_SENSITIVITY
+	camera.pitch -= f32(delta.y) * CAMERA_MOUSE_SENSITIVITY
+
 	camera.yaw = math.mod(camera.yaw + 360, 360) // keep it in the UI slider's range
 	camera.pitch = clamp(camera.pitch, -89, -10)
 
@@ -76,17 +69,9 @@ camera_update :: proc(app: ^App) {
 	// sit behind the player, looking at the middle of the cube
 	player_pos := player_render_position(app)
 	if app.local.state.on_ground {
-		orbit.follow_y = math.lerp(
-			orbit.follow_y,
-			player_pos.y,
-			1 - math.exp(-5 * app.dt),
-		)
+		orbit.follow_y = math.lerp(orbit.follow_y, player_pos.y, 1 - math.exp(-5 * app.dt))
 	}
-	target := [3]f32 {
-		player_pos.x,
-		orbit.follow_y + PLAYER_SIZE * 0.5,
-		player_pos.z,
-	}
+	target := [3]f32{player_pos.x, orbit.follow_y + PLAYER_SIZE * 0.5, player_pos.z}
 	//target := app.player.position + {0, PLAYER_SIZE * 0.5, 0}
 	camera.position = target - camera.front * orbit.distance
 
