@@ -70,7 +70,8 @@ The client and the server both run this code. It must stay **deterministic**: th
 | `biome.odin` | `BiomeType`; `get_biome(x, z, seed)` picks a biome per Worley cell (about 110 blocks across) |
 | `terrain.odin` | `fbm_noise_2d`: layered OpenSimplex2 noise used for terrain height |
 | `world.odin` | World constants (`CHUNK_SIZE`, `WORLD_HEIGHT`, `WATER_LEVEL`, …), `Chunk`, `Terrain`, block lookup in world coordinates, `chunk_generate`, `chunk_free`, `terrain_ensure_around` |
-| `trees.odin` | `TreeType`, `TREE_VARIANTS`, `tree_type_for_biome` (which tree grows where, and how often) |
+| `trees.odin` | `TreeType`, the tree shapes (`generate_oak`, …), `tree_templates` (every variant built once from `TREE_SEED`), `stamp_tree`, `tree_type_for_biome` (which tree grows where, and how often) |
+| `chunk_jobs.odin` | Worker threads that build chunks in the background (`chunk_jobs_request` / `chunk_jobs_collect`) |
 | `voxel_draw.odin` | Voxel drawing helpers `tree_set`, `tree_ball`, `tree_line`, `tree_blob`, used by boulders and the tree shapes |
 | `player.odin` | `PlayerState`, `PlayerInput`, `player_simulate` (one fixed tick of movement and collision), `player_spawn_state` |
 | `protocol.odin` | Network constants (port, tick rate, channels), message structs, encode/decode helpers |
@@ -82,7 +83,11 @@ A chunk covers 32×32 columns and the full world height. Generating one goes thr
 1. **Biome heights:** look up the biome for every column of the chunk plus `BIOME_BLEND_PAD` blocks of padding. Each biome gives a `base` and an `amplitude` (from `biome_terrain`). Both are blurred twice (`blur_2d`) so that biome borders become slopes. The padding is wide enough that neighbouring chunks compute identical values along their shared edges.
 2. **Columns:** `height = base + amplitude × fbm noise`. The top block comes from `surface_block_for_biome` and the blocks below it from `subsurface_block_for_biome`. Columns lower than `WATER_LEVEL` are filled with water.
 3. **Boulders:** a random generator seeded by the chunk (`chunk_rng_seed`) places them. They stay away from chunk edges so they never need to write into a neighbouring chunk.
-4. **Tree spots:** stored as a `TreeSpawn` list on the chunk. The client turns them into entities.
+4. **Trees:** stamped into the blocks from `tree_templates` (`stamp_tree`), after boulders. Like boulders, a whole tree stays inside its chunk. Each stamped tree is also listed in `Chunk.trees` (`TreeSpawn`), so you can tell which tree is which.
+
+Because trees are blocks, they're part of the chunk mesh and collide on both client and server. `tree_templates_init()` must run at startup, before any chunk is generated. The client, the server and the load tester all call it with the same `TREE_SEED`.
+
+`chunk_generate(t, coord)` builds a chunk right away on the calling thread. It's a wrapper around `chunk_build(seed, coord)`, which touches no shared state, so worker threads can run it.
 
 Every random choice uses the chunk-seeded generator. Never use unseeded `rand` in `sim/`, or clients and the server will generate different worlds.
 
@@ -101,7 +106,6 @@ One call advances one tick of `TICK_DT` (1/60 s): horizontal movement with step-
 | `net_client.odin` | ENet client: connect and disconnect, reconciliation, remote player interpolation |
 | `camera.odin` | Orbit camera around the player: right-drag to rotate, wheel or +/- to zoom |
 | `editor_ui.odin` | ImGui panels: Stats, Multiplayer, Hierarchy/Inspector (currently disabled) |
-| `tree_generator.odin` | Procedural tree shapes per `TreeType`, meshed once into `tree_models` |
 | `vox_model.odin` | `vox_mesh_from_data`: turns a `.vox` model into a mesh |
 | `tree_manager.odin` | Legacy glTF loader (`load_gltf_mesh`); not currently used |
 | `sim_aliases.odin` | Short names for `sim` types (`BlockID`, `VoxelGrid`, `voxel_grid_get`, …) |
@@ -114,7 +118,7 @@ One call advances one tick of `TICK_DT` (1/60 s): horizontal movement with step-
 net_update       receive snapshots → correct the local player, update other players
 player_update    fixed 60 Hz ticks: sample input → player_simulate → send input
 camera_update    zoom and rotate, follow the player
-terrain_update   generate and mesh the nearest chunks within a 4 ms budget, free far chunks
+terrain_update   collect chunks from the workers, request the nearest missing ones, mesh within a 4 ms budget, free far chunks
 game_draw        terrain chunks → players → everything else → ImGui
 ```
 
@@ -125,7 +129,6 @@ Entities are told apart by **tag components**. Each kind is drawn with its own q
 | Entity | Components | Created / removed in |
 |---|---|---|
 | Terrain chunk mesh | `Position`, `Model`, `TerrainChunk{coord}` | `chunk_mesh` / `chunk_unload` |
-| Tree | `Position`, `Model`, `Tree{type, variant}` | `chunk_mesh` / `chunk_unload` |
 | Local player | `Position`, `Model`, `Facing`, `LocalPlayer` | `player_init` |
 | Remote player | `Position`, `Model`, `Facing`, `RemotePlayer{id}` | `net_remote_snapshot` / `net_remove_remote` |
 | Test `.vox` model | `Position`, `Model` | `game_init` |
@@ -140,16 +143,21 @@ Draw queries in `game_draw`:
 ### Chunk lifecycle on the client
 
 ```
-sim.chunk_generate   blocks + tree spots exist in app.terrain (also triggered by player movement)
-      │  all 8 neighbours generated
+chunk_jobs_request   nearest missing chunks are queued for the worker threads (at most MAX_CHUNKS_IN_FLIGHT)
+      │  a worker runs chunk_build
       ▼
-chunk_mesh           greedy mesh of a padded copy → TerrainChunk entity + tree entities (ChunkRender)
+chunk_jobs_collect   finished chunks (blocks, with trees and boulders) go into app.terrain
+      │  all 8 neighbours exist
+      ▼
+chunk_mesh           greedy mesh of a padded copy → TerrainChunk entity (ChunkRender)
       │  more than load_radius + CHUNK_UNLOAD_MARGIN chunks away
       ▼
-chunk_unload         removes the entities by ID, frees the GPU model, then sim.chunk_free
+chunk_unload         removes the entity by ID, frees the GPU model, then sim.chunk_free
 ```
 
 The load radius comes from the **Render Distance** slider.
+
+Player movement can't wait for a worker. `terrain_ensure_around` generates the 3×3 around the player on the spot if any of it is missing. If a background copy of the same chunk arrives later, it's dropped. After a seed change, `terrain_reset` cancels the queued requests, and chunks still being built for the old seed are dropped when collected.
 
 ### Networking (client side)
 
@@ -165,7 +173,7 @@ The load radius comes from the **Render Distance** slider.
 - runs a fixed 60 Hz loop, and handles ENet events between ticks;
 - queues each player's inputs and applies them with `sim.player_simulate`, limited by an **input budget** of one input per tick on average with a burst of up to 4. A client sending inputs faster than real time can't move faster;
 - sends a snapshot to every player 20 times a second, containing all players' states and that player's `ack_seq`;
-- generates chunks around **every** player, and frees chunks more than `KEEP_CHUNKS_RADIUS` chunks from all of them;
+- generates chunks around **every** player on worker threads, `PREFETCH_RADIUS` chunks ahead (movement still generates its 3×3 on the spot if a player outruns the workers), and frees chunks more than `KEEP_CHUNKS_RADIUS` chunks from all of them;
 - saves each player name's position to `players.json` (in the folder the server runs from) when a player disconnects and every 30 s. A returning name spawns where it left.
 
 ## `tools/loadtest/`: server load tester
@@ -214,12 +222,13 @@ The **Multiplayer** panel in the game can also connect and disconnect. `server.b
 
 ### A new tree type
 1. Add it to `TreeType` in `sim/trees.odin`, and decide where it grows in `tree_type_for_biome`.
-2. Write `generate_<name>` in `game/tree_generator.odin` using `tree_line`, `tree_blob` and `tree_ball`, and add it to `generate_tree_grid`.
-3. Make the grid big enough. A canopy cut off flat at its edge means the grid is too small.
+2. Write `generate_<name>` in `sim/trees.odin` using `tree_line`, `tree_blob` and `tree_ball`, and add it to `generate_tree_grid`.
+3. Make the grid big enough. A canopy cut off flat at its edge means the grid is too small. The grid's half-width is also how far from a chunk edge the tree must stand, so wider trees leave wider tree-free strips along chunk borders.
+4. Tree shapes are part of world generation, so changing them changes the world. Raise `PROTOCOL_VERSION` so clients with different trees can't join.
 
 ### Something placed in the world (boulders, structures, …)
 - **Made of blocks**, with collision: write it into `c.blocks` inside `sim.chunk_generate`, after the columns are built, using the chunk-seeded random generator. Either keep it inside one chunk, as boulders do, or plan it from the seed first and have each chunk write only its own part.
-- **A model**, without collision: add a spawn list to `sim.Chunk` (like `TreeSpawn`), fill it in `chunk_generate`, and create entities for it in `chunk_mesh`. Store their IDs in `ChunkRender.entities` so `chunk_unload` removes them.
+- **A model**, without collision: add a spawn list to `sim.Chunk`, fill it in `chunk_build`, and create entities for it in `chunk_mesh`. Keep their IDs in `ChunkRender` so `chunk_unload` can remove them.
 
 ### A new kind of entity
 1. Add a tag or data component in `game/game_components/`.

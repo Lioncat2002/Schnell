@@ -1,7 +1,7 @@
 # Schnell game server.
 #
 # build (from the repository root, so the image can see sim/ and src/):
-#   docker build -f server/Dockerfile -t schnell-server .
+#   docker build -t schnell-server .
 # run (players.json is kept in the volume):
 #   docker run -d --name schnell -p 7777:7777/udp -v schnell-data:/data schnell-server
 #   docker run -d --name schnell -p 7777:7777/udp -v schnell-data:/data schnell-server -port:7777 -seed:1234
@@ -28,7 +28,8 @@ WORKDIR /src
 COPY server ./server
 COPY sim ./sim
 COPY src ./src
-RUN odin build server -o:speed -out:/out/schnell-server
+# odin (LLVM) writes its object file next to -out, so the folder has to exist first
+RUN mkdir -p /out && odin build server -o:speed -out:/out/schnell-server
 
 # --- runtime -------------------------------------------------------------------------------
 FROM debian:bookworm-slim

@@ -32,8 +32,8 @@ App :: struct {
 	seed:		   i32,
 	temp_seed:	   i32,
 	moisture_seed:	   i32,
-	tree_seed:	   i32,
 	terrain:	   Terrain, // chunk data around the player (shared sim code, same as the server's)
+	chunk_jobs:     sim.ChunkJobs, // worker threads generating chunks
 	streaming:      ChunkStreaming, // which chunks are meshed, and their GPU side
 	local:          LocalPrediction, // the local player's movement state
 	player_entity:  ecs.EntityID, // the local player's drawing entity: Position, Model, Facing, LocalPlayer
@@ -63,13 +63,14 @@ game_init :: proc(app: ^App) {
 	camera_init_isometric(&app.camera)
 	app.render_distance = 800
 	app.seed = 57
-	app.tree_seed = 57
 
 	
 
 	app.color = src.Color{0.5, 0.8, 0.98, 1}
 
-	tree_models_init(u64(app.tree_seed))
+	// trees are stamped into the chunks from these templates (the server builds the same ones)
+	sim.tree_templates_init()
+	sim.chunk_jobs_start(&app.chunk_jobs)
 
 	src.signal_connect(&app.noise_switch_event, proc(e: NoiseSwitchEvent) {
 		// frees all chunks (and their trees); terrain_update streams the new world back in
@@ -85,7 +86,7 @@ game_init :: proc(app: ^App) {
 	// multiplayer: -connect:host[:port] (default 127.0.0.1:7777), -name:you, -offline.
 	// these also fill in the multiplayer panel. until the server answers (or with no server),
 	// the game plays offline
-	address := "127.0.0.1"
+	address := "schnell.fly.dev"
 	port := sim.DEFAULT_PORT
 	name := fmt.aprintf("player%d", rand.int_max(10000))
 	for arg in os.args[1:] {
@@ -232,4 +233,5 @@ game_draw :: proc(app: ^App) {
 
 game_shutdown :: proc(app: ^App) {
 	net_shutdown(app) // tells the server we left, so it saves our position
+	sim.chunk_jobs_stop(&app.chunk_jobs)
 }

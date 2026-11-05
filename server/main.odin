@@ -4,6 +4,8 @@ package main
 // sim.player_simulate the client predicts with, and sends everyone's state back as snapshots.
 //
 //   odin run server -- -port:7777 -seed:57
+//   -bind:host  listen only on that address instead of all of them (on Fly.io: -bind:fly-global-services,
+//               which is where Fly delivers UDP)
 
 import "core:encoding/json"
 import "core:fmt"
@@ -20,6 +22,7 @@ SAVE_EVERY_SECONDS  :: 30
 MAX_QUEUED_INPUTS   :: 120 // ~2 seconds; inputs beyond this are dropped
 MAX_INPUT_BURST     :: 4   // inputs a client may bank to catch up after a hiccup; on average it gets 1 per tick
 KEEP_CHUNKS_RADIUS  :: 3   // chunks further than this from every player are freed
+PREFETCH_RADIUS     :: 2   // chunks this close to a player are generated ahead of time on worker threads
 SPAWN               :: [2]f32{0.5, 0.5}
 
 Player :: struct {
@@ -37,6 +40,7 @@ Player :: struct {
 Server :: struct {
 	host:    ^enet.Host,
 	terrain: sim.Terrain,
+	jobs:    sim.ChunkJobs, // worker threads generating chunks ahead of the players
 	players: map[u32]^Player,
 	next_id: u32,
 	tick:    u32,
@@ -46,9 +50,11 @@ Server :: struct {
 main :: proc() {
 	port := sim.DEFAULT_PORT
 	seed := 57
+	bind := "" // empty: every address
 	for arg in os.args[1:] {
 		if strings.has_prefix(arg, "-port:") do port, _ = strconv.parse_int(arg[len("-port:"):])
 		if strings.has_prefix(arg, "-seed:") do seed, _ = strconv.parse_int(arg[len("-seed:"):])
+		if strings.has_prefix(arg, "-bind:") do bind = arg[len("-bind:"):]
 	}
 
 	if enet.initialize() != 0 {
@@ -60,16 +66,25 @@ main :: proc() {
 	s: Server
 	s.terrain.seed = seed
 	s.next_id = 1
+
+	// trees are stamped into chunks from these templates; clients build the same ones
+	sim.tree_templates_init()
+	sim.chunk_jobs_start(&s.jobs)
+	defer sim.chunk_jobs_stop(&s.jobs)
 	address := enet.Address{host = enet.HOST_ANY, port = u16(port)}
+	if bind != "" && enet.address_set_host(&address, strings.clone_to_cstring(bind, context.temp_allocator)) != 0 {
+		fmt.eprintfln("couldn't resolve -bind:%s", bind)
+		os.exit(1)
+	}
 	s.host = enet.host_create(&address, sim.MAX_PLAYERS, sim.CHANNEL_COUNT, 0, 0)
 	if s.host == nil {
-		fmt.eprintfln("failed to listen on port %d", port)
+		fmt.eprintfln("failed to listen on %s:%d", bind != "" ? bind : "*", port)
 		os.exit(1)
 	}
 	defer enet.host_destroy(s.host)
 
 	load_saves(&s)
-	fmt.printfln("server listening on port %d, seed %d", port, seed)
+	fmt.printfln("server listening on %s:%d, seed %d", bind != "" ? bind : "*", port, seed)
 
 	tick_duration := time.Second / sim.TICK_RATE
 	next_tick := time.tick_now()
@@ -175,6 +190,19 @@ handle_message :: proc(s: ^Server, p: ^Player, data: []u8) {
 
 server_tick :: proc(s: ^Server) {
 	s.tick += 1
+
+	// chunks around players are generated in the background before anyone reaches them; movement
+	// still generates its 3x3 on the spot if a player outruns the workers
+	sim.chunk_jobs_collect(&s.jobs, &s.terrain)
+	for _, p in s.players {
+		if !p.welcomed do continue
+		c := sim.chunk_coord(int(math.floor(p.state.position.x)), int(math.floor(p.state.position.z)))
+		for dz in -PREFETCH_RADIUS..=PREFETCH_RADIUS {
+			for dx in -PREFETCH_RADIUS..=PREFETCH_RADIUS {
+				sim.chunk_jobs_request(&s.jobs, &s.terrain, c + {dx, dz})
+			}
+		}
+	}
 
 	// apply queued inputs; a player only moves when their inputs arrive, so the client's
 	// prediction and the server step through exactly the same inputs

@@ -50,13 +50,15 @@ boulder_chance :: proc(biome: BiomeType) -> f32 {
 	return 0
 }
 
+// a tree stamped into this chunk (its blocks are in Chunk.blocks); kept to tell which tree is which
 TreeSpawn :: struct {
-	position: [3]f32, // world space
+	position: [3]f32, // world space, base of the trunk
 	type:     TreeType,
 	variant:  int,
 }
 
 Chunk :: struct {
+	seed:      int,       // world seed it was generated with
 	coord:     [2]int,
 	origin:    [3]f32,    // world position of the chunk's corner
 	blocks:    VoxelGrid, // CHUNK_SIZE x WORLD_HEIGHT x CHUNK_SIZE, local coordinates
@@ -128,12 +130,21 @@ chunk_rng_seed :: proc(seed: int, coord: [2]int, salt: u64) -> u64 {
 	return h
 }
 
+// generates a chunk into t right now, on this thread (see chunk_jobs.odin for background generation)
 chunk_generate :: proc(t: ^Terrain, coord: [2]int) {
+	t.chunks[coord] = chunk_build(t.seed, coord)
+}
+
+// builds one chunk from the seed. touches no shared state (only reads tree_templates), so worker
+// threads can run it; the same seed and coord always give the same chunk
+chunk_build :: proc(seed: int, coord: [2]int) -> ^Chunk {
+	assert(tree_templates_ready, "call sim.tree_templates_init() before generating chunks")
+
 	c := new(Chunk)
+	c.seed = seed
 	c.coord = coord
 	c.origin = {f32(coord.x * CHUNK_SIZE), 0, f32(coord.y * CHUNK_SIZE)}
 	c.blocks = voxel_grid_init(CHUNK_SIZE, WORLD_HEIGHT, CHUNK_SIZE)
-	t.chunks[coord] = c
 
 	ox := coord.x * CHUNK_SIZE
 	oz := coord.y * CHUNK_SIZE
@@ -147,7 +158,7 @@ chunk_generate :: proc(t: ^Terrain, coord: [2]int) {
 	for j in 0..<N {
 		for i in 0..<N {
 			k := i + j * N
-			biomes[k] = get_biome(ox - PAD + i, oz - PAD + j, t.seed)
+			biomes[k] = get_biome(ox - PAD + i, oz - PAD + j, seed)
 			terrain := biome_terrain(biomes[k])
 			base[k] = terrain.base
 			amp[k] = terrain.amplitude
@@ -160,7 +171,7 @@ chunk_generate :: proc(t: ^Terrain, coord: [2]int) {
 	for z in 0..<CHUNK_SIZE {
 		for x in 0..<CHUNK_SIZE {
 			k := (x + PAD) + (z + PAD) * N
-			n := clamp(fbm_noise_2d(f64(ox + x), f64(oz + z), 4, i64(t.seed)) * 0.8 + 0.5, 0, 1)
+			n := clamp(fbm_noise_2d(f64(ox + x), f64(oz + z), 4, i64(seed)) * 0.8 + 0.5, 0, 1)
 			h := clamp(int(base[k] + amp[k] * n), 1, WORLD_HEIGHT - 8) // leave room for boulders
 
 			biome := biomes[k]
@@ -178,7 +189,7 @@ chunk_generate :: proc(t: ^Terrain, coord: [2]int) {
 		return biomes[(x + PAD) + (z + PAD) * N]
 	}
 
-	state := rand.create(chunk_rng_seed(t.seed, coord, 1))
+	state := rand.create(chunk_rng_seed(seed, coord, 1))
 	context.random_generator = rand.default_random_generator(&state)
 
 	// boulders stay clear of the chunk edges so they never need to write into a neighbour
@@ -199,7 +210,8 @@ chunk_generate :: proc(t: ^Terrain, coord: [2]int) {
 		place_boulder(g, {f32(x) + 0.5, f32(y) + r * 0.2, f32(z) + 0.5}, r, mossy)
 	}
 
-	// tree spots; the entities are created when the chunk is meshed
+	// trees are stamped into the blocks, after boulders so they never grow out of one.
+	// like boulders, a whole tree stays inside this chunk, so trees never need to write into a neighbour
 	for _ in 0..<TREE_ATTEMPTS_PER_CHUNK {
 		x := rand.int_max(CHUNK_SIZE)
 		z := rand.int_max(CHUNK_SIZE)
@@ -210,13 +222,22 @@ chunk_generate :: proc(t: ^Terrain, coord: [2]int) {
 
 		type, ok := tree_type_for_biome(biome)
 		if !ok do continue
+		variant := rand.int_max(TREE_VARIANTS)
 
+		template := &tree_templates[type][variant]
+		if template.width == 0 do continue // a type that's switched off
+		hx, hz := template.width / 2, template.depth / 2
+		if x < hx || x >= CHUNK_SIZE - hx || z < hz || z >= CHUNK_SIZE - hz do continue // would cross the chunk edge
+		if y + template.height > WORLD_HEIGHT do continue
+
+		stamp_tree(g, template, x, y, z)
 		append(&c.trees, TreeSpawn{
-			position = {f32(ox + x) + 0.5, f32(y), f32(oz + z) + 0.5}, // centered on the block
+			position = {f32(ox + x) + 0.5, f32(y), f32(oz + z) + 0.5}, // centered on the trunk's block
 			type     = type,
-			variant  = rand.int_max(TREE_VARIANTS),
+			variant  = variant,
 		})
 	}
+	return c
 }
 
 // separable box blur, run twice so the result is close to a smooth (tent) falloff
@@ -281,10 +302,14 @@ place_boulder :: proc(g: ^VoxelGrid, c: [3]f32, r: f32, mossy: bool) {
 chunk_free :: proc(t: ^Terrain, coord: [2]int) {
 	c, ok := t.chunks[coord]
 	if !ok do return
+	chunk_destroy(c)
+	delete_key(&t.chunks, coord)
+}
+
+chunk_destroy :: proc(c: ^Chunk) {
 	delete(c.trees)
 	delete(c.blocks.blocks)
 	free(c)
-	delete_key(&t.chunks, coord)
 }
 
 // generates the chunks around world position p right now, so movement there can be simulated

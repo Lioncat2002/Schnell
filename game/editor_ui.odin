@@ -163,11 +163,9 @@ draw_stats_panel :: proc(app: ^App) {
 
     im.EndDisabled()
 
-    // regenerates the tree shapes, then re-places them
-    if im.SliderInt("Tree Seed", &app.tree_seed, 0, 1000) {
-        tree_models_init(u64(app.tree_seed))
-        src.signal_emit(&app.noise_switch_event, NoiseSwitchEvent{"Tree seed changed!", app})
-    }
+    // tree shapes are stamped into the world and must match the server's, so they're fixed in sim
+    im.Text("Tree seed: %d (sim.TREE_SEED)", i32(sim.TREE_SEED))
+    im.Text("Chunks generating: %d", i32(sim.chunk_jobs_pending(&app.chunk_jobs)))
 
 }
 

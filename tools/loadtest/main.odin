@@ -81,6 +81,8 @@ main :: proc() {
 	bot_count = max(bot_count, 1)
 	ramp = max(ramp, 1)
 
+	sim.tree_templates_init() // bots predict against the same stamped trees as the server
+
 	if enet.initialize() != 0 {
 		fmt.eprintln("failed to initialize ENet")
 		os.exit(1)
