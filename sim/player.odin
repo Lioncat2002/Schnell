@@ -11,6 +11,7 @@ PLAYER_GRAVITY :: 25.0
 PLAYER_JUMP    :: 8.0
 PLAYER_STEP    :: 1.0  // highest ledge the player walks up without jumping
 PLAYER_SPEED   :: 6.0
+PLAYER_HEIGHT :: 0.9
 
 PlayerState :: struct {
 	position:   [3]f32, // bottom center of the cube
@@ -29,7 +30,7 @@ PlayerInput :: struct {
 // a player standing on the terrain at x, z
 player_spawn_state :: proc(t: ^Terrain, x, z: f32) -> PlayerState {
 	terrain_ensure_generated(t, int(math.floor(x)), int(math.floor(z)))
-	return {position = {x, player_floor(t, x, z), z}, speed = PLAYER_SPEED}
+	return {position = {x, player_floor(t, x, WORLD_HEIGHT, z), z}, speed = PLAYER_SPEED}
 }
 
 player_simulate :: proc(t: ^Terrain, p: ^PlayerState, input: PlayerInput, dt: f32) {
@@ -54,9 +55,17 @@ player_simulate :: proc(t: ^Terrain, p: ^PlayerState, input: PlayerInput, dt: f3
 	}
 
 	p.velocity_y -= PLAYER_GRAVITY * dt
-	p.position.y += p.velocity_y * dt
+	new_y := p.position.y + p.velocity_y * dt
+	if p.velocity_y >0{
+		if player_box_blocked(t, {p.position.x,new_y,p.position.z}){
+			new_y = math.floor(new_y + PLAYER_HEIGHT) - PLAYER_HEIGHT // just under the block
+			p.velocity_y = 0
+		}
+	}
+	p.position.y = new_y
+	//p.position.y += p.velocity_y * dt
 
-	floor := player_floor(t, p.position.x, p.position.z)
+	floor := player_floor(t, p.position.x,p.position.y, p.position.z)
 	p.on_ground = p.position.y <= floor
 	if p.on_ground {
 		p.position.y = floor
@@ -67,22 +76,51 @@ player_simulate :: proc(t: ^Terrain, p: ^PlayerState, input: PlayerInput, dt: f3
 player_try_move :: proc(t: ^Terrain, p: ^PlayerState, delta: [3]f32) {
 	next := p.position + delta
 	if !terrain_loaded(t, int(math.floor(next.x)), int(math.floor(next.z))) do return // edge of the loaded world
-
-	floor := player_floor(t, next.x, next.z)
-	if floor > p.position.y + PLAYER_STEP do return // wall
-
+if !player_box_blocked(t, next) {
+		p.position = next // free space, including under a canopy
+		return
+	}
+	// blocked at foot level: try stepping up, only when on the ground
+	if !p.on_ground do return
+	up := next + {0, PLAYER_STEP, 0}
+	if player_box_blocked(t, up) do return // a real wall, or no head room
 	p.position = next
-	if p.on_ground && floor > p.position.y do p.position.y = floor // step up
+	p.position.y = player_floor(t, next.x, up.y, next.z)
 }
 
 // highest terrain surface under any corner of the cube
-player_floor :: proc(t: ^Terrain, x, z: f32) -> f32 {
+player_floor :: proc(t: ^Terrain, x,y, z: f32) -> f32 {
 	h :: PLAYER_SIZE * 0.5 - 0.01
+		start := int(math.floor(y + 0.01))
+
 	floor := 0
 	for corner in ([4][2]f32{{-h, -h}, {h, -h}, {-h, h}, {h, h}}) {
 		bx := int(math.floor(x + corner.x))
 		bz := int(math.floor(z + corner.y))
-		floor = max(floor, terrain_get_ground(t, bx, bz))
+		for by := start; by >= 0; by -= 1 {
+			if is_blocking(t, bx, by, bz) {
+				floor = max(floor, by + 1)
+				break
+			}
+		}
+		//floor = max(floor, terrain_get_ground(t, bx, bz))
 	}
 	return f32(floor)
+}
+
+player_box_blocked :: proc(t: ^Terrain, pos: [3]f32)->bool{
+	h::PLAYER_SIZE*0.5-0.01
+	x0, x1 := int(math.floor(pos.x - h)), int(math.floor(pos.x + h))
+	z0, z1 := int(math.floor(pos.z - h)), int(math.floor(pos.z + h))
+	y0, y1 := int(math.floor(pos.y + 0.01)), int(math.floor(pos.y + PLAYER_HEIGHT - 0.01))
+	for x in x0..=x1 do for z in z0..=z1 do for y in y0..=y1 {
+		if is_blocking(t, x, y, z) do return true
+	}
+	return false
+}
+
+// blocks the player can't be inside; water and air are passable
+is_blocking :: proc(t: ^Terrain, x, y, z: int) -> bool {
+	b := terrain_get(t, x, y, z)
+	return b != .Air && b != .Water
 }

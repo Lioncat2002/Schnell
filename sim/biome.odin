@@ -35,7 +35,7 @@ biome_id_by_nearest_cell :: proc(x, z: f32, seed: int, biome_count: int) -> int 
 
     // hash the OWNING CELL's coordinates to deterministically pick a biome index
     h := u32(owning_cell.x * 92837111 + owning_cell.y * 689287499 + seed)
-    return int(h % 15)//u32(biome_count))
+    return int(h % 25)//u32(biome_count))
 }
 
 get_biome :: proc(x, z: int, seed: int) -> BiomeType {
@@ -43,12 +43,12 @@ get_biome :: proc(x, z: int, seed: int) -> BiomeType {
     region_id := biome_id_by_nearest_cell(f32(x) / cell_size, f32(z) / cell_size, seed, 5)
 
     switch region_id {
-    case 0..<5: return .Plains
-    case 6: return .Desert
-    case 7: return .Forest
-    case 8: return .Tundra
-    case 9: return .Swamp
-    case 10..<15: return .Ocean 
+    case 0..<7: return .Plains
+    case 7..<14: return .Desert
+    case 15..<18: return .Forest
+    case 19: return .Tundra
+    case 20: return .Swamp
+    case 21..<25: return .Ocean 
     }
     return .Plains
 }
