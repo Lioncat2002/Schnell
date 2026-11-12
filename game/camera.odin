@@ -52,9 +52,11 @@ camera_update :: proc(app: ^App) {
 
 	io := im.GetIO()
 
-	// zoom by a fraction of the current distance so it feels the same close up and far away
+	// zoom by a fraction of the current distance so it feels the same close up and far away.
+	// the wheel is always taken, so scrolling over a panel doesn't pile up and zoom later
+	wheel := input.take_scroll()
 	if !io.WantCaptureMouse {
-		orbit.distance *= math.pow(1 - CAMERA_ZOOM_STEP, io.MouseWheel)
+		orbit.distance *= math.pow(1 - CAMERA_ZOOM_STEP, wheel)
 	}
 	if !io.WantCaptureKeyboard {
 		zoom_in :=

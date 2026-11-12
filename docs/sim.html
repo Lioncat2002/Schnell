@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schnell docs: sim/</title>
+<style>
+:root{--bg:#fbfaf7;--fg:#1d1d1f;--muted:#5d5d66;--line:#e3e1db;--card:#ffffff;--accent:#2f5d50;--code:#f2f0ea;--tag:#e8efe9;--warn:#fff4dc;--warnline:#e9c46a}
+@media (prefers-color-scheme:dark){:root{--bg:#16171a;--fg:#e8e6e1;--muted:#a3a3ad;--line:#2c2e33;--card:#1d1f23;--accent:#8fc1ae;--code:#25272c;--tag:#233029;--warn:#2d2718;--warnline:#8a6d1f}}
+*{box-sizing:border-box}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+header{border-bottom:1px solid var(--line);background:var(--card)}
+header .bar{max-width:1200px;margin:0 auto;padding:12px 16px;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center}
+header .brand{font-weight:700;font-size:18px;color:var(--fg);text-decoration:none;margin-right:8px}
+header nav a{text-decoration:none;color:var(--muted);padding:4px 0;border-bottom:2px solid transparent}
+header nav a.on{color:var(--fg);border-bottom-color:var(--accent)}
+header nav{display:flex;flex-wrap:wrap;gap:4px 16px}
+.wrap{max-width:1200px;margin:0 auto;padding:0 16px;display:grid;grid-template-columns:240px minmax(0,1fr);gap:32px}
+aside{position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto;padding:24px 0;font-size:14px}
+aside a{display:block;text-decoration:none;color:var(--muted);padding:2px 0}
+aside a:hover{color:var(--fg)}
+aside .grp{margin-top:12px;font-weight:600;color:var(--fg)}
+main{padding:24px 0 80px;min-width:0}
+h1{font-size:30px;line-height:1.25;margin:8px 0 16px}
+h2{font-size:22px;margin:40px 0 12px;padding-top:8px;border-top:1px solid var(--line)}
+h3{font-size:18px;margin:28px 0 8px}
+p,li{max-width:76ch}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em;background:var(--code);padding:1px 5px;border-radius:4px}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto;font-size:13.5px;line-height:1.5}
+pre code{background:none;padding:0;font-size:inherit}
+table{border-collapse:collapse;margin:12px 0;font-size:14.5px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+th{background:var(--code)}
+.api{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:12px 0}
+.api h4{margin:0 0 6px;font-size:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.api h4 code{background:none;padding:0;font-size:16px;font-weight:700}
+.api pre{margin:6px 0 8px}
+.api p{margin:6px 0}
+.tag{font-size:12px;font-weight:600;background:var(--tag);color:var(--accent);padding:1px 8px;border-radius:99px}
+.tag.warn{background:var(--warn);color:inherit}
+.note{background:var(--warn);border-left:4px solid var(--warnline);padding:8px 12px;border-radius:6px;margin:12px 0}
+.where{color:var(--muted);font-size:13.5px}
+footer{color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding:16px 0;margin-top:40px}
+@media (max-width:820px){.wrap{grid-template-columns:1fr}aside{position:static;max-height:none;padding:16px 0 0;border-bottom:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<header><div class="bar"><a class="brand" href="index.html">Schnell</a><nav><a href="index.html">Overview</a><a href="sim.html" class=on>sim/</a><a href="game.html">game/</a><a href="src.html">src/</a><a href="server.html">server/ &amp; network</a><a href="guides.html">How-to guides</a></nav></div></header>
+<div class="wrap">
+<aside><a class="grp" href="#constants">World constants</a><a class="grp" href="#blocks">Blocks and voxel grids</a><a class="grp" href="#drawing">Voxel drawing helpers</a><a class="grp" href="#biomes">Biomes and noise</a><a class="grp" href="#world">World and chunks</a><a class="grp" href="#jobs">Background chunk generation</a><a class="grp" href="#trees">Trees</a><a class="grp" href="#structures">Buildings (.vox structures)</a><a class="grp" href="#player">Player movement and collision</a><a class="grp" href="#protocol">Network protocol</a></aside>
+<main>
+<h1>sim/: shared simulation</h1>
+<p>Everything the client and the server must compute identically. Import it as <code>import "../sim"</code>. In <code>game/</code>, the most-used names are also available unqualified through <code>game/sim_aliases.odin</code> (<code>BlockID</code>, <code>VoxelGrid</code>, <code>Terrain</code>, <code>voxel_grid_get</code>, <code>tree_line</code>, …).</p>
+<div class="note">Startup order matters: call <a href='#tree_templates_init'><code>tree_templates_init</code></a> and <a href='#structures_init'><code>structures_init</code></a> <b>before</b> generating any chunk and before <a href='#chunk_jobs_start'><code>chunk_jobs_start</code></a>. <a href='#chunk_build'><code>chunk_build</code></a> asserts this.</div>
+<h2 id="constants">World constants</h2>
+<p><span class='where'>sim/world.odin, sim/trees.odin, sim/structures.odin</span></p>
+<table><thead><tr><th>Constant</th><th>Value</th><th>Meaning</th></tr></thead><tbody><tr><td><code id='WORLD_HEIGHT'>WORLD_HEIGHT</code></td><td>255</td><td>Blocks per column. Chunk memory is <code>CHUNK_SIZE² × WORLD_HEIGHT</code> bytes (≈255 KB).</td></tr><tr><td><code id='WATER_LEVEL'>WATER_LEVEL</code></td><td>8</td><td>Columns lower than this are filled with water up to it.</td></tr><tr><td><code id='CHUNK_SIZE'>CHUNK_SIZE</code></td><td>32</td><td>Blocks per chunk along x and z. Chunks span the full height.</td></tr><tr><td><code id='WORLD_CHUNKS'>WORLD_CHUNKS</code></td><td>5000</td><td>World size in chunks per side, centred on the origin (see <a href='#chunk_in_world'><code>chunk_in_world</code></a>).</td></tr><tr><td><code>BIOME_BLEND_RADIUS</code></td><td>24</td><td>Blur radius used to blend heights across biome borders.</td></tr><tr><td><code>BIOME_BLEND_PAD</code></td><td>48</td><td>Padding each chunk reads around itself so border columns match exactly (2 × radius).</td></tr><tr><td><code>BOULDER_ATTEMPTS_PER_CHUNK</code></td><td>3</td><td>Boulder tries per chunk (each rolls <a href='#boulder_chance'><code>boulder_chance</code></a>).</td></tr><tr><td><code>TREE_ATTEMPTS_PER_CHUNK</code></td><td>5</td><td>Tree tries per chunk (each rolls <a href='#tree_type_for_biome'><code>tree_type_for_biome</code></a>).</td></tr><tr><td><code>TREE_VARIANTS</code></td><td>6</td><td>Templates built per tree type.</td></tr><tr><td><code>TREE_SEED</code></td><td>57</td><td>Seed for the tree shapes. Must be the same on client and server.</td></tr><tr><td><code>VOX_BLOCK_FIRST</code></td><td>64</td><td>Block IDs from here up are colours from stamped <code>.vox</code> buildings.</td></tr></tbody></table>
+<h2 id="blocks">Blocks and voxel grids</h2>
+<p><span class='where'>sim/voxel_grid.odin</span></p>
+<div class="api" id="BlockID"><h4><code>BlockID</code><span class="tag">type</span></h4><pre><code>BlockID :: enum u8 {
+    Air = 0, Grass, Dirt, Sand, Stone, Water, Snow, Mossy_Stone,
+    Wood, Birch_Wood, Birch_Bark, Leaves, Leaves_Dark, Birch_Leaves, Pine_Leaves, Willow_Leaves, Cactus,
+}</code></pre><p>One byte per block. <code>Air</code> is empty; <code>Water</code> is walked through. Values from <a href='#constants'><code>VOX_BLOCK_FIRST</code></a> (64) up aren't named: they're colours of stamped <code>.vox</code> buildings, assigned by <a href='#structures_init'><code>structures_init</code></a>.</p><p>Every named block needs a colour in <a href='game.html#block_color'><code>block_color</code></a> (the client). See <a href='guides.html#block'>Add a block type</a>.</p></div>
+<div class="api" id="VoxelGrid"><h4><code>VoxelGrid</code><span class="tag">type</span></h4><pre><code>VoxelGrid :: struct {
+    width, height, depth: int, // X, Y, Z sizes
+    blocks: []BlockID,
+}</code></pre><p>A 3D array of blocks, indexed <code>x + y*width + z*width*height</code>. Used for chunk data, tree templates, building templates and the mesher's padded copies. Owns <code>blocks</code>; free it with <code>delete(g.blocks)</code>.</p></div>
+<div class="api" id="voxel_grid_init"><h4><code>voxel_grid_init</code></h4><pre><code>voxel_grid_init :: proc(width, height, depth: int) -&gt; VoxelGrid</code></pre><p>Allocates a grid filled with <code>Air</code> (context allocator).</p></div>
+<div class="api" id="voxel_grid_get"><h4><code>voxel_grid_get</code></h4><pre><code>voxel_grid_get :: proc(g: VoxelGrid, x, y, z: int) -&gt; BlockID</code></pre><p>Block at a grid position. <b>Out-of-range positions return <code>Air</code></b>, so it's safe to read past the edges.</p></div>
+<div class="api" id="voxel_grid_set"><h4><code>voxel_grid_set</code></h4><pre><code>voxel_grid_set :: proc(g: ^VoxelGrid, x, y, z: int, id: BlockID)</code></pre><p>Sets a block. <b>Not bounds-checked</b>: use <a href='#tree_set'><code>tree_set</code></a> when the position might be outside the grid.</p></div>
+<div class="api" id="voxel_grid_index"><h4><code>voxel_grid_index</code><span class="tag warn">internal</span></h4><pre><code>voxel_grid_index :: proc(g: VoxelGrid, x, y, z: int) -&gt; int</code></pre><p>The flat index of a position (no bounds check).</p></div>
+<div class="api" id="voxel_get_floor"><h4><code>voxel_get_floor</code></h4><pre><code>voxel_get_floor :: proc(g: VoxelGrid, x, z: int) -&gt; int</code></pre><p>1 above the highest non-air block in column (x, z), <b>water counts</b>. 0 for an empty column. Scans from the top of the grid.</p></div>
+<div class="api" id="voxel_get_ground"><h4><code>voxel_get_ground</code></h4><pre><code>voxel_get_ground :: proc(g: VoxelGrid, x, z: int) -&gt; int</code></pre><p>Like <code>voxel_get_floor</code>, but water doesn't count: the top of the solid ground under any water.</p></div>
+<div class="api" id="surface_block_for_biome"><h4><code>surface_block_for_biome</code></h4><pre><code>surface_block_for_biome :: proc(biome: BiomeType) -&gt; BlockID</code></pre><p>The top block of a column: Desert/Ocean → <code>Sand</code>, Tundra → <code>Snow</code>, Swamp → <code>Dirt</code>, Plains/Forest → <code>Grass</code>.</p></div>
+<div class="api" id="subsurface_block_for_biome"><h4><code>subsurface_block_for_biome</code></h4><pre><code>subsurface_block_for_biome :: proc(biome: BiomeType) -&gt; BlockID</code></pre><p>The blocks under the top: Desert → <code>Sand</code>, Tundra → <code>Stone</code>, everything else <code>Dirt</code>. Useful for filling under buildings so they match the biome.</p></div>
+<div class="api" id="voxel_grid_from_heightmap"><h4><code>voxel_grid_from_heightmap</code><span class="tag warn">legacy</span></h4><pre><code>voxel_grid_from_heightmap :: proc(width, depth, max_height: int) -&gt; VoxelGrid</code></pre><p>Builds a whole grid from a single fbm heightmap (no biomes). From before chunking; not used by the world.</p></div>
+<h2 id="drawing">Voxel drawing helpers</h2>
+<p><span class='where'>sim/voxel_draw.odin</span>. Used for boulders and tree shapes, and handy for any procedural shape. Positions are in grid units (one voxel = one block); a voxel at <code>(x, y, z)</code> spans <code>x..x+1</code>, so its centre is <code>x + 0.5</code>. These use <code>core:math/rand</code> where they're random, so seed the context generator first for deterministic output.</p>
+<div class="api" id="tree_set"><h4><code>tree_set</code></h4><pre><code>tree_set :: proc(g: ^VoxelGrid, x, y, z: int, id: BlockID, replace := true)</code></pre><p>Bounds-checked set. With <code>replace = false</code> it only fills air, so leaves never overwrite wood and stamps never overwrite ground.</p></div>
+<div class="api" id="tree_ball"><h4><code>tree_ball</code></h4><pre><code>tree_ball :: proc(g: ^VoxelGrid, p: [3]f32, r: f32, id: BlockID, replace := true)</code></pre><p>Fills every voxel whose centre is within <code>r</code> of <code>p</code>.</p></div>
+<div class="api" id="tree_line"><h4><code>tree_line</code></h4><pre><code>tree_line :: proc(g: ^VoxelGrid, a, b: [3]f32, r: f32, id: BlockID, replace := true)</code></pre><p>A thick line from <code>a</code> to <code>b</code> (balls along it). Use <code>r ≥ 0.9</code> for a gap-free line; through voxel centres, <code>0.9</code> is exactly 1 wide, <code>1.5</code> a solid 3×3, <code>2.5</code> a round 5-wide.</p></div>
+<div class="api" id="tree_blob"><h4><code>tree_blob</code></h4><pre><code>tree_blob :: proc(g: ^VoxelGrid, c, r: [3]f32, id: BlockID, alt_id := BlockID.Air)</code></pre><p>An ellipsoid with radii <code>r</code>, never overwriting existing blocks. The outer shell is randomly chipped for a ragged edge; if <code>alt_id</code> is set, about 30% of voxels use it for two-tone foliage. Uses the context random generator.</p></div>
+<h2 id="biomes">Biomes and noise</h2>
+<p><span class='where'>sim/biome.odin, sim/terrain.odin</span></p>
+<div class="api" id="BiomeType"><h4><code>BiomeType</code><span class="tag">type</span></h4><pre><code>BiomeType :: enum u8 { Plains, Desert, Forest, Tundra, Swamp, Ocean }</code></pre><p></p></div>
+<div class="api" id="get_biome"><h4><code>get_biome</code></h4><pre><code>get_biome :: proc(x, z: int, seed: int) -&gt; BiomeType</code></pre><p>The biome at world block (x, z). The world is split into Worley cells about 110 blocks across (<code>cell_size</code>); each cell's biome comes from a hash of the cell, mapped through the <code>switch</code> in this procedure, which sets the biome chances. Deterministic and thread-safe.</p></div>
+<div class="api" id="biome_id_by_nearest_cell"><h4><code>biome_id_by_nearest_cell</code><span class="tag warn">internal</span></h4><pre><code>biome_id_by_nearest_cell :: proc(x, z: f32, seed: int, biome_count: int) -&gt; int</code></pre><p>The hashed region number (0–14) of the Worley cell nearest to (x, z), in cell units. <code>get_biome</code> maps it to a biome.</p></div>
+<div class="api" id="fbm_noise_2d"><h4><code>fbm_noise_2d</code></h4><pre><code>fbm_noise_2d :: proc(x, z: f64, octaves: int, seed: i64) -&gt; f32</code></pre><p>Fractal OpenSimplex2 noise (<code>core:math/noise</code>), roughly −1..1. Base frequency 0.01, each octave doubles frequency and halves amplitude. Drives terrain height.</p></div>
+<div class="api" id="get_temperature"><h4><code>get_temperature, get_moisture, classify_biome</code><span class="tag warn">legacy</span></h4><pre><code>get_temperature :: proc(x, z: int, seed: int) -&gt; f32
+get_moisture    :: proc(x, z: int, seed: int) -&gt; f32
+classify_biome  :: proc(temp, moisture: f32) -&gt; BiomeType</code></pre><p>An older temperature/moisture biome system. Not called by world generation.</p></div>
+<div class="api" id="generate_terrain_positions"><h4><code>generate_terrain_positions</code><span class="tag warn">legacy</span></h4><pre><code>generate_terrain_positions :: proc(size: int, height_scale: f32) -&gt; [dynamic][3]f32</code></pre><p>Block positions for a single heightmap. From before chunking; unused.</p></div>
+<h2 id="world">World and chunks</h2>
+<p><span class='where'>sim/world.odin</span>. All coordinates are <b>world block coordinates</b> unless the name says local. Chunk <code>(cx, cz)</code> covers x <code>cx*32 .. cx*32+31</code>.</p>
+<div class="api" id="Chunk"><h4><code>Chunk</code><span class="tag">type</span></h4><pre><code>Chunk :: struct {
+    seed:   int,       // world seed it was generated with
+    coord:  [2]int,
+    origin: [3]f32,    // world position of the chunk's corner
+    blocks: VoxelGrid, // CHUNK_SIZE x WORLD_HEIGHT x CHUNK_SIZE, local coordinates
+    trees:  [dynamic]TreeSpawn,
+}</code></pre><p>One generated chunk: its blocks (with boulders, trees and buildings already stamped in) and the list of stamped trees.</p></div>
+<div class="api" id="TreeSpawn"><h4><code>TreeSpawn</code><span class="tag">type</span></h4><pre><code>TreeSpawn :: struct {
+    position: [3]f32, // world space, base of the trunk
+    type:     TreeType,
+    variant:  int,
+}</code></pre><p>A tree stamped into a chunk. The blocks are in <code>Chunk.blocks</code>; this record says which tree it is (for chopping, quests, …).</p></div>
+<div class="api" id="Terrain"><h4><code>Terrain</code><span class="tag">type</span></h4><pre><code>Terrain :: struct {
+    seed:   int,
+    chunks: map[[2]int]^Chunk,
+}</code></pre><p>The loaded chunks. <b>Main thread only.</b> The client keeps one in <code>app.terrain</code>, the server in <code>s.terrain</code>.</p></div>
+<div class="api" id="chunk_coord"><h4><code>chunk_coord</code></h4><pre><code>chunk_coord :: proc(x, z: int) -&gt; [2]int</code></pre><p>The chunk containing world block (x, z). Uses floor division, so negative coordinates are correct.</p></div>
+<div class="api" id="terrain_column"><h4><code>terrain_column</code></h4><pre><code>terrain_column :: proc(t: ^Terrain, x, z: int) -&gt; (c: ^Chunk, lx, lz: int, ok: bool)</code></pre><p>The chunk and chunk-local column for world (x, z). <code>ok</code> is false if that chunk isn't loaded.</p></div>
+<div class="api" id="terrain_get"><h4><code>terrain_get</code></h4><pre><code>terrain_get :: proc(t: ^Terrain, x, y, z: int) -&gt; BlockID</code></pre><p>The block at a world position. <b>Unloaded chunks read as <code>Air</code></b>.</p></div>
+<div class="api" id="terrain_loaded"><h4><code>terrain_loaded</code></h4><pre><code>terrain_loaded :: proc(t: ^Terrain, x, z: int) -&gt; bool</code></pre><p>Whether the chunk containing world column (x, z) exists. Movement checks this so players can't walk into unloaded (air) chunks.</p></div>
+<div class="api" id="terrain_get_floor"><h4><code>terrain_get_floor</code></h4><pre><code>terrain_get_floor :: proc(t: ^Terrain, x, z: int) -&gt; int</code></pre><p><a href='#voxel_get_floor'><code>voxel_get_floor</code></a> in world coordinates (top of the column, water counts). 0 if unloaded. The camera uses it to stay above the ground.</p></div>
+<div class="api" id="terrain_get_ground"><h4><code>terrain_get_ground</code></h4><pre><code>terrain_get_ground :: proc(t: ^Terrain, x, z: int) -&gt; int</code></pre><p><a href='#voxel_get_ground'><code>voxel_get_ground</code></a> in world coordinates (top of the solid ground, water ignored). 0 if unloaded.</p></div>
+<div class="api" id="terrain_ensure_generated"><h4><code>terrain_ensure_generated</code></h4><pre><code>terrain_ensure_generated :: proc(t: ^Terrain, x, z: int)</code></pre><p>Generates the chunk under (x, z) <b>right now</b> on this thread if it's missing. Used when spawning a player.</p></div>
+<div class="api" id="terrain_ensure_around"><h4><code>terrain_ensure_around</code></h4><pre><code>terrain_ensure_around :: proc(t: ^Terrain, p: [3]f32, radius := 1)</code></pre><p>Generates any missing chunk within <code>radius</code> chunks of position <code>p</code>, synchronously. Called before every <a href='#player_simulate'><code>player_simulate</code></a> so movement never waits for a worker thread.</p></div>
+<div class="api" id="chunk_in_world"><h4><code>chunk_in_world</code></h4><pre><code>chunk_in_world :: proc(coord: [2]int) -&gt; bool</code></pre><p>Whether a chunk is inside the <code>WORLD_CHUNKS</code> square. Chunks outside are never generated, which also makes the world edge a wall.</p></div>
+<div class="api" id="terrain_height_at"><h4><code>terrain_height_at</code></h4><pre><code>terrain_height_at :: proc(seed: int, x, z: int) -&gt; int</code></pre><p>The terrain height of one column (1 above the top terrain block, before boulders, trees and buildings), computed <b>without generating any chunk</b>. Uses the same formula as <a href='#chunk_build'><code>chunk_build</code></a>, so it matches exactly. Use it when a feature spanning several chunks needs a consistent ground height (buildings, villages). Cost: about 9,400 biome lookups and a blur; call it once per feature, not per block.</p></div>
+<div class="api" id="column_height"><h4><code>column_height</code></h4><pre><code>column_height :: proc(base, amp: f32, seed: int, x, z: int) -&gt; int</code></pre><p>The height formula shared by <code>chunk_build</code> and <code>terrain_height_at</code>: <code>base + amp × noise</code>, clamped to <code>1 .. WORLD_HEIGHT-8</code>. Change terrain shape here or in <a href='#biome_terrain'><code>biome_terrain</code></a>, never in only one caller.</p></div>
+<div class="api" id="biome_terrain"><h4><code>BiomeTerrain, biome_terrain</code></h4><pre><code>BiomeTerrain :: struct { base, amplitude: f32 }
+biome_terrain :: proc(biome: BiomeType) -&gt; BiomeTerrain</code></pre><p>How each biome shapes the ground: <code>height = base + amplitude × noise(0..1)</code>, blended across borders. Keep <code>base + amplitude</code> below <code>WORLD_HEIGHT - 8</code>.</p></div>
+<div class="api" id="boulder_chance"><h4><code>boulder_chance</code></h4><pre><code>boulder_chance :: proc(biome: BiomeType) -&gt; f32</code></pre><p>Chance that a boulder attempt in this biome produces a boulder.</p></div>
+<div class="api" id="chunk_rng_seed"><h4><code>chunk_rng_seed</code></h4><pre><code>chunk_rng_seed :: proc(seed: int, coord: [2]int, salt: u64) -&gt; u64</code></pre><p>A stable random seed for one chunk (or any 2D cell). Use a different <code>salt</code> per feature so features don't share a random stream. Create a generator with <code>state := rand.create(chunk_rng_seed(seed, coord, salt)); context.random_generator = rand.default_random_generator(&amp;state)</code>.</p><p>Salts in use: <code>1</code> for boulders and trees.</p></div>
+<div class="api" id="chunk_build"><h4><code>chunk_build</code></h4><pre><code>chunk_build :: proc(seed: int, coord: [2]int) -&gt; ^Chunk</code></pre><p>Builds one chunk from the seed and returns it (not inserted anywhere). <b>Thread-safe</b>: it touches no shared state, only reads the tree and building templates. Steps: biome heights with padding and blur → columns and water → <a href='#structures_stamp'>buildings</a> → boulders (kept inside the chunk) → trees (kept inside the chunk, stamped from templates). The same seed and coordinate always give the same blocks.</p><p>This is the place to add new world features. See <a href='guides.html#placed'>Place something in the world</a>.</p></div>
+<div class="api" id="chunk_generate"><h4><code>chunk_generate</code></h4><pre><code>chunk_generate :: proc(t: ^Terrain, coord: [2]int)</code></pre><p><code>chunk_build</code> + insert into <code>t</code>, on the calling thread.</p></div>
+<div class="api" id="chunk_free"><h4><code>chunk_free</code></h4><pre><code>chunk_free :: proc(t: ^Terrain, coord: [2]int)</code></pre><p>Removes a chunk from <code>t</code> and frees it. The client calls <a href='game.html#chunk_unload'><code>chunk_unload</code></a> instead, which also frees the mesh.</p></div>
+<div class="api" id="chunk_destroy"><h4><code>chunk_destroy</code></h4><pre><code>chunk_destroy :: proc(c: ^Chunk)</code></pre><p>Frees a chunk that isn't in a <code>Terrain</code> (for example a dropped worker result).</p></div>
+<div class="api" id="blur_2d"><h4><code>blur_2d</code><span class="tag warn">internal</span></h4><pre><code>blur_2d :: proc(values: []f32, width, depth, radius: int)</code></pre><p>In-place separable box blur, run twice (close to a tent filter). Used for biome blending.</p></div>
+<div class="api" id="place_boulder"><h4><code>place_boulder</code></h4><pre><code>place_boulder :: proc(g: ^VoxelGrid, c: [3]f32, r: f32, mossy: bool)</code></pre><p>A squashed, chipped stone ellipsoid around <code>c</code>, only filling air (partly buried). Mossy boulders get <code>Mossy_Stone</code> on top. Uses the context random generator.</p></div>
+<h2 id="jobs">Background chunk generation</h2>
+<p><span class='where'>sim/chunk_jobs.odin</span>. Worker threads run <a href='#chunk_build'><code>chunk_build</code></a>; the main thread requests and collects. The <code>Terrain</code> is only touched by the main thread, so no locking is needed around it.</p>
+<div class="api" id="ChunkJobs"><h4><code>ChunkJobs</code><span class="tag">type</span></h4><pre><code>ChunkJobs :: struct {
+    mutex: sync.Mutex, cond: sync.Cond,
+    requests: [dynamic]ChunkRequest, // guarded by mutex
+    results:  [dynamic]^Chunk,       // guarded by mutex
+    quit: bool,
+    threads:   [dynamic]^thread.Thread,
+    in_flight: map[[2]int]int,        // main thread only
+}</code></pre><p>The job queue. One per <code>Terrain</code> (<code>app.chunk_jobs</code>, <code>s.jobs</code>).</p></div>
+<div class="api" id="chunk_jobs_start"><h4><code>chunk_jobs_start</code></h4><pre><code>chunk_jobs_start :: proc(j: ^ChunkJobs, workers := 0)</code></pre><p>Starts the worker threads. <code>0</code> uses all cores but one. Call after the template init procedures.</p></div>
+<div class="api" id="chunk_jobs_stop"><h4><code>chunk_jobs_stop</code></h4><pre><code>chunk_jobs_stop :: proc(j: ^ChunkJobs)</code></pre><p>Stops and joins the workers and frees uncollected results. Call at shutdown.</p></div>
+<div class="api" id="chunk_jobs_request"><h4><code>chunk_jobs_request</code></h4><pre><code>chunk_jobs_request :: proc(j: ^ChunkJobs, t: ^Terrain, coord: [2]int) -&gt; bool</code></pre><p>Queues a chunk unless it exists, is already queued or is outside the world. Returns whether it was queued.</p></div>
+<div class="api" id="chunk_jobs_collect"><h4><code>chunk_jobs_collect</code></h4><pre><code>chunk_jobs_collect :: proc(j: ^ChunkJobs, t: ^Terrain)</code></pre><p>Moves finished chunks into <code>t</code>. Chunks built for an old seed, or ones generated synchronously in the meantime, are dropped. Call once per frame/tick.</p></div>
+<div class="api" id="chunk_jobs_pending"><h4><code>chunk_jobs_pending</code></h4><pre><code>chunk_jobs_pending :: proc(j: ^ChunkJobs) -&gt; int</code></pre><p>Chunks requested and not yet collected.</p></div>
+<div class="api" id="chunk_jobs_cancel"><h4><code>chunk_jobs_cancel</code></h4><pre><code>chunk_jobs_cancel :: proc(j: ^ChunkJobs)</code></pre><p>Forgets all queued requests (on a seed change). Chunks still being built are dropped when collected.</p></div>
+<h2 id="trees">Trees</h2>
+<p><span class='where'>sim/trees.odin</span>. Trees are stamped into the chunk blocks from prebuilt templates, so they collide and are part of the chunk mesh.</p>
+<div class="api" id="TreeType"><h4><code>TreeType</code><span class="tag">type</span></h4><pre><code>TreeType :: enum u8 { Oak, Birch, Pine, Willow, Cactus }</code></pre><p></p></div>
+<div class="api" id="tree_templates"><h4><code>tree_templates</code><span class="tag">global</span></h4><pre><code>tree_templates: [TreeType][TREE_VARIANTS]VoxelGrid</code></pre><p>Every variant of every type, built by <code>tree_templates_init</code>. Read-only after startup (worker threads read it).</p></div>
+<div class="api" id="tree_templates_init"><h4><code>tree_templates_init</code></h4><pre><code>tree_templates_init :: proc(seed: u64 = TREE_SEED)</code></pre><p>Builds all templates with <a href='#generate_tree_grid'><code>generate_tree_grid</code></a>. Call once at startup on the client, the server and the load tester, with the same seed.</p></div>
+<div class="api" id="tree_type_for_biome"><h4><code>tree_type_for_biome</code></h4><pre><code>tree_type_for_biome :: proc(biome: BiomeType) -&gt; (type: TreeType, ok: bool)</code></pre><p>Which tree grows in this biome, and how often: rolls the context random generator against per-biome thresholds; <code>ok = false</code> leaves the spot empty. Edit this to change tree mix and density.</p></div>
+<div class="api" id="stamp_tree"><h4><code>stamp_tree</code></h4><pre><code>stamp_tree :: proc(g: ^VoxelGrid, template: ^VoxelGrid, x, y, z: int)</code></pre><p>Copies a template into <code>g</code> with its trunk column at local (x, z) and its base at <code>y</code>. Only fills air.</p></div>
+<div class="api" id="generate_tree_grid"><h4><code>generate_tree_grid</code></h4><pre><code>generate_tree_grid :: proc(type: TreeType, seed: u64) -&gt; VoxelGrid</code></pre><p>Builds one tree shape. Seeds the context random generator from <code>seed</code>, then calls the shape procedure for <code>type</code>.</p></div>
+<div class="api" id="tree_center"><h4><code>tree_center</code></h4><pre><code>tree_center :: proc(g: VoxelGrid) -&gt; f32</code></pre><p>Centre of the middle voxel column (<code>width/2 + 0.5</code>): trunks are drawn here so they're exactly on one block.</p></div>
+<div class="api" id="generate_oak"><h4><code>generate_oak, generate_birch, generate_pine, generate_willow, generate_cactus</code></h4><pre><code>generate_oak    :: proc() -&gt; VoxelGrid
+generate_birch  :: proc() -&gt; VoxelGrid
+generate_pine   :: proc() -&gt; VoxelGrid
+generate_willow :: proc() -&gt; VoxelGrid
+generate_cactus :: proc() -&gt; VoxelGrid</code></pre><p>The tree shapes, built with the <a href='#drawing'>voxel drawing helpers</a> into a grid sized for the tree. A canopy cut off flat means the grid is too small. Cactus is currently switched off in <code>generate_tree_grid</code>.</p></div>
+<h2 id="structures">Buildings (.vox structures)</h2>
+<p><span class='where'>sim/structures.odin</span>. Buildings made in MagicaVoxel are embedded with <code>#load</code>, turned into block templates, and stamped into the chunks. A building can cross chunk borders: each chunk stamps only its own part, using a placement and a ground height that every chunk can compute independently.</p>
+<div class="api" id="StructureTemplate"><h4><code>StructureTemplate</code><span class="tag">type</span></h4><pre><code>StructureTemplate :: struct {
+    name:   string,
+    blocks: VoxelGrid, // y-up, BlockIDs from VOX_BLOCK_FIRST up
+}</code></pre><p></p></div>
+<div class="api" id="StructurePlacement"><h4><code>StructurePlacement</code><span class="tag">type</span></h4><pre><code>StructurePlacement :: struct {
+    template: int,
+    corner:   [2]int, // world x/z of the footprint's corner (after rotation)
+    rotation: int,    // quarter turns: 0..3
+}</code></pre><p>Where a building goes. The floor height isn't stored: it comes from <a href='#terrain_height_at'><code>terrain_height_at</code></a> at the footprint's centre.</p></div>
+<div class="api" id="STRUCTURE_FILES"><h4><code>STRUCTURE_FILES</code><span class="tag">global</span></h4><pre><code>STRUCTURE_FILES := [?]struct { name: string, data: []u8 }{ {"shop1", #load("../game/res/shop1.vox")}, }</code></pre><p>The embedded <code>.vox</code> files. Add an entry to make a template available. The Docker build copies <code>game/res</code> for this.</p></div>
+<div class="api" id="structure_templates"><h4><code>structure_templates, structure_placements, structure_colors</code><span class="tag">global</span></h4><pre><code>structure_templates:  [dynamic]StructureTemplate
+structure_placements: [dynamic]StructurePlacement
+structure_colors:     [256 - VOX_BLOCK_FIRST][3]f32 // colour of BlockID(VOX_BLOCK_FIRST + i)</code></pre><p>Filled by <code>structures_init</code>, read-only afterwards (worker threads read them). <code>structure_colors</code> is read by <a href='game.html#block_color'><code>block_color</code></a>.</p></div>
+<div class="api" id="structures_init"><h4><code>structures_init</code></h4><pre><code>structures_init :: proc()</code></pre><p>Loads every file in <code>STRUCTURE_FILES</code> (Z-up → Y-up, same as <a href='game.html#vox_mesh_from_data'><code>vox_mesh_from_data</code></a>), assigns one block ID per distinct colour (up to 192 in total), and sets up the placements (currently one test placement of <code>shop1</code> at (4, 4)). Call once at startup, before generating chunks.</p></div>
+<div class="api" id="structures_stamp"><h4><code>structures_stamp</code></h4><pre><code>structures_stamp :: proc(g: ^VoxelGrid, seed: int, ox, oz: int)</code></pre><p>Called by <code>chunk_build</code> for a chunk whose corner is world (ox, oz). For every placement overlapping the chunk: writes the template's whole box (air included, so hills don't fill rooms) at the floor height, then fills a stone foundation under floor columns down to the ground.</p></div>
+<div class="api" id="structure_footprint"><h4><code>structure_footprint</code></h4><pre><code>structure_footprint :: proc(p: StructurePlacement) -&gt; [2]int</code></pre><p>Width and depth of a placed building (rotation swaps them).</p></div>
+<div class="api" id="structure_near"><h4><code>structure_near</code></h4><pre><code>structure_near :: proc(p: StructurePlacement, x, z, margin: int) -&gt; bool</code></pre><p>Whether world column (x, z) is within <code>margin</code> blocks of the placement's footprint.</p></div>
+<div class="api" id="structure_any_near"><h4><code>structure_any_near</code></h4><pre><code>structure_any_near :: proc(x, z, margin: int) -&gt; bool</code></pre><p><code>structure_near</code> for every placement. <code>chunk_build</code> uses it to keep trees and boulders out of buildings.</p></div>
+<div class="api" id="structure_template_xz"><h4><code>structure_template_xz</code><span class="tag warn">internal</span></h4><pre><code>structure_template_xz :: proc(p: StructurePlacement, fx, fz: int) -&gt; (tx, tz: int)</code></pre><p>Template column for a footprint column, applying the rotation.</p></div>
+<div class="api" id="village_init"><h4><code>village_init, generate_village</code><span class="tag warn">placeholder</span></h4><pre><code>village_init     :: proc()
+generate_village :: proc()</code></pre><p>Empty stubs in <code>sim/village.odin</code>, reserved for the village planner. See <a href='guides.html#placed'>Place something in the world</a> for the intended design.</p></div>
+<h2 id="player">Player movement and collision</h2>
+<p><span class='where'>sim/player.odin</span>. Run identically by the client (prediction) and the server (authority): one call is one fixed tick of <code>TICK_DT</code>. Same state + same input + same terrain = same result.</p>
+<table><thead><tr><th>Constant</th><th>Value</th><th>Meaning</th></tr></thead><tbody><tr><td><code>PLAYER_SIZE</code></td><td>0.8</td><td>Width of the player box (and the drawn cube).</td></tr><tr><td><code>PLAYER_HEIGHT</code></td><td>0.9</td><td>Height of the collision box.</td></tr><tr><td><code>PLAYER_GRAVITY</code></td><td>25</td><td>Units/s².</td></tr><tr><td><code>PLAYER_JUMP</code></td><td>12</td><td>Initial upward velocity of a jump.</td></tr><tr><td><code>PLAYER_STEP</code></td><td>1</td><td>Highest ledge walked up without jumping.</td></tr><tr><td><code>PLAYER_SPEED</code></td><td>6</td><td>Default speed, units/s.</td></tr></tbody></table>
+<div class="api" id="PlayerState"><h4><code>PlayerState</code><span class="tag">type</span></h4><pre><code>PlayerState :: struct {
+    position:   [3]f32, // bottom centre of the box
+    velocity_y: f32,
+    on_ground:  bool,
+    facing:     f32,    // radians around y, follows the movement direction
+    speed:      f32,
+}</code></pre><p>Everything that movement reads and writes. Sent in snapshots (<a href='#protocol'><code>NetPlayerState</code></a>).</p></div>
+<div class="api" id="PlayerInput"><h4><code>PlayerInput</code><span class="tag">type</span></h4><pre><code>PlayerInput :: struct {
+    seq:  u32,    // +1 every tick; the server acks the last one it applied
+    move: [2]f32, // world-space x/z direction, length 0..1
+    jump: bool,
+}</code></pre><p>One tick of player intent. The client turns WASD + camera direction into <code>move</code>.</p></div>
+<div class="api" id="player_simulate"><h4><code>player_simulate</code></h4><pre><code>player_simulate :: proc(t: ^Terrain, p: ^PlayerState, input: PlayerInput, dt: f32)</code></pre><p>One tick: horizontal move per axis (so the box slides along walls), jump, gravity with a ceiling check, then ground snapping. Does nothing while the player's own chunk isn't loaded. Clamps <code>move</code> to length 1 so clients can't move faster.</p><p>Call <a href='#terrain_ensure_around'><code>terrain_ensure_around</code></a> first. Changing this changes movement results: raise <code>PROTOCOL_VERSION</code>.</p></div>
+<div class="api" id="player_try_move"><h4><code>player_try_move</code></h4><pre><code>player_try_move :: proc(t: ^Terrain, p: ^PlayerState, delta: [3]f32)</code></pre><p>Moves by <code>delta</code> if the box fits there. If blocked while on the ground, tries 1 block higher (step-up, with head room) and lands on the step. Refuses to enter unloaded chunks.</p></div>
+<div class="api" id="player_floor"><h4><code>player_floor</code></h4><pre><code>player_floor :: proc(t: ^Terrain, x, y, z: f32) -&gt; f32</code></pre><p>The top of the highest blocking block <b>at or below height <code>y</code></b> under any corner of the box. Scanning from the feet (not the top of the world) is what lets players walk under trees and into buildings. Pass <code>WORLD_HEIGHT</code> to find the top surface (spawning).</p></div>
+<div class="api" id="player_box_blocked"><h4><code>player_box_blocked</code></h4><pre><code>player_box_blocked :: proc(t: ^Terrain, pos: [3]f32) -&gt; bool</code></pre><p>Whether a player box at <code>pos</code> (bottom centre) would overlap a blocking block. The box is shrunk by 0.01 so touching a face isn't overlapping. Only checks the 1–2 × 1–2 × 1–2 blocks the box touches.</p></div>
+<div class="api" id="is_blocking"><h4><code>is_blocking</code></h4><pre><code>is_blocking :: proc(t: ^Terrain, x, y, z: int) -&gt; bool</code></pre><p>Which blocks the player can't be inside: everything except <code>Air</code> and <code>Water</code>. Change this to make blocks passable (e.g. leaves).</p></div>
+<div class="api" id="player_spawn_state"><h4><code>player_spawn_state</code></h4><pre><code>player_spawn_state :: proc(t: ^Terrain, x, z: f32) -&gt; PlayerState</code></pre><p>A player standing on top of whatever is at (x, z), generating that chunk if needed.</p></div>
+<h2 id="protocol">Network protocol</h2>
+<p><span class='where'>sim/protocol.odin</span>. Messages are <code>#packed</code> structs copied straight into ENet packets; both ends are the same build, so layout and byte order match. The first byte is the <code>MsgType</code>. Details of the flow: <a href='server.html#protocol-flow'>server &rarr; Protocol flow</a>.</p>
+<table><thead><tr><th>Constant</th><th>Value</th><th>Meaning</th></tr></thead><tbody><tr><td><code id='PROTOCOL_VERSION'>PROTOCOL_VERSION</code></td><td>3</td><td>Sent in Hello; the server disconnects other versions. <b>Raise it whenever generation, movement, templates or messages change.</b></td></tr><tr><td><code>DEFAULT_PORT</code></td><td>7777</td><td>UDP.</td></tr><tr><td><code>MAX_PLAYERS</code></td><td>32</td><td>ENet peer limit; more connections get no answer.</td></tr><tr><td><code>NAME_LEN</code></td><td>32</td><td>Fixed name field size (bytes, zero-terminated).</td></tr><tr><td><code>CHANNEL_RELIABLE</code> / <code>CHANNEL_UNRELIABLE</code> / <code>CHANNEL_COUNT</code></td><td>0 / 1 / 2</td><td>Reliable for Hello/Welcome and events; unreliable for inputs and snapshots (newer replaces older).</td></tr><tr><td><code>TICK_RATE</code> / <code>TICK_DT</code></td><td>60 / 1/60</td><td>Simulation rate on both sides.</td></tr><tr><td><code>SNAPSHOT_EVERY</code></td><td>3</td><td>Ticks between snapshots (20 per second).</td></tr><tr><td><code>INPUTS_PER_PACKET</code></td><td>4</td><td>Each input packet repeats the last 4 inputs, so one lost packet costs nothing.</td></tr></tbody></table>
+<div class="api" id="MsgType"><h4><code>MsgType</code><span class="tag">type</span></h4><pre><code>MsgType :: enum u8 {
+    Hello = 1, // client -&gt; server: version + name
+    Welcome,   // server -&gt; client: your id, the world seed, your starting state
+    Input,     // client -&gt; server: the latest inputs
+    Snapshot,  // server -&gt; client: every player's state + the last input of yours it applied
+}</code></pre><p></p></div>
+<div class="api" id="message-structs"><h4><code>Message structs</code><span class="tag">type</span></h4><pre><code>NetPlayerState :: struct #packed { position: [3]f32, velocity_y, facing, speed: f32, on_ground: u8 }
+NetInput       :: struct #packed { seq: u32, move: [2]f32, jump: u8 }
+HelloMsg       :: struct #packed { type: MsgType, version: u16, name: [NAME_LEN]u8 }
+WelcomeMsg     :: struct #packed { type: MsgType, player_id: u32, seed: i64, state: NetPlayerState }
+InputMsg       :: struct #packed { type: MsgType, count: u8, inputs: [INPUTS_PER_PACKET]NetInput }
+SnapshotHeader :: struct #packed { type: MsgType, tick: u32, ack_seq: u32, count: u16 } // + count SnapshotPlayer
+SnapshotPlayer :: struct #packed { id: u32, state: NetPlayerState }</code></pre><p></p></div>
+<div class="api" id="state_to_net"><h4><code>state_to_net, state_from_net, input_to_net, input_from_net</code></h4><pre><code>state_to_net   :: proc(s: PlayerState) -&gt; NetPlayerState
+state_from_net :: proc(n: NetPlayerState) -&gt; PlayerState
+input_to_net   :: proc(i: PlayerInput) -&gt; NetInput
+input_from_net :: proc(n: NetInput) -&gt; PlayerInput</code></pre><p>Conversions between the simulation types and their packed wire form.</p></div>
+<div class="api" id="name_to_fixed"><h4><code>name_to_fixed, name_from_fixed</code></h4><pre><code>name_to_fixed   :: proc(name: string) -&gt; [NAME_LEN]u8
+name_from_fixed :: proc(name: ^[NAME_LEN]u8) -&gt; string</code></pre><p>Names in a fixed, zero-terminated field. <code>name_from_fixed</code> returns a view into the array; clone it to keep it.</p></div>
+<div class="api" id="msg_append"><h4><code>msg_append</code></h4><pre><code>msg_append :: proc(buf: ^[dynamic]u8, v: $T)</code></pre><p>Appends the raw bytes of <code>v</code> to a packet buffer.</p></div>
+<div class="api" id="msg_read"><h4><code>msg_read</code></h4><pre><code>msg_read :: proc(data: []u8, $T: typeid, offset := 0) -&gt; (out: T, ok: bool)</code></pre><p>Reads a <code>T</code> at <code>offset</code> if the packet is long enough (never reads past the end).</p></div>
+<div class="api" id="msg_type"><h4><code>msg_type</code></h4><pre><code>msg_type :: proc(data: []u8) -&gt; (MsgType, bool)</code></pre><p>The first byte of a packet.</p></div>
+<footer>Schnell developer documentation. Generated from the code in <code>game/</code>, <code>sim/</code>, <code>src/</code> and <code>server/</code>; when you change a public procedure, update its entry here.</footer>
+</main>
+</div>
+</body>
+</html>

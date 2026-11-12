@@ -14,6 +14,7 @@ import im "../odin-imgui"
 import "../odin-imgui/imgui_impl_glfw"
 import "../odin-imgui/imgui_impl_opengl3"
 import "../src"
+import "../src/input"
 import "../src/components"
 import "game_components"
 import "../sim"
@@ -122,6 +123,7 @@ game_init :: proc(app: ^App) {
     //im.DockSpaceOverViewport();
 
 	imgui_impl_glfw.InitForOpenGL(app.window_handle, true)
+	input.install_scroll_callback(app.window_handle) // after ImGui's, which it keeps calling
 	imgui_impl_opengl3.Init("#version 150")
 
 	// capture the mouse for mouse-look (after ImGui exists: locking also tells ImGui to ignore the mouse)

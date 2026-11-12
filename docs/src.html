@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schnell docs: src/</title>
+<style>
+:root{--bg:#fbfaf7;--fg:#1d1d1f;--muted:#5d5d66;--line:#e3e1db;--card:#ffffff;--accent:#2f5d50;--code:#f2f0ea;--tag:#e8efe9;--warn:#fff4dc;--warnline:#e9c46a}
+@media (prefers-color-scheme:dark){:root{--bg:#16171a;--fg:#e8e6e1;--muted:#a3a3ad;--line:#2c2e33;--card:#1d1f23;--accent:#8fc1ae;--code:#25272c;--tag:#233029;--warn:#2d2718;--warnline:#8a6d1f}}
+*{box-sizing:border-box}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+header{border-bottom:1px solid var(--line);background:var(--card)}
+header .bar{max-width:1200px;margin:0 auto;padding:12px 16px;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center}
+header .brand{font-weight:700;font-size:18px;color:var(--fg);text-decoration:none;margin-right:8px}
+header nav a{text-decoration:none;color:var(--muted);padding:4px 0;border-bottom:2px solid transparent}
+header nav a.on{color:var(--fg);border-bottom-color:var(--accent)}
+header nav{display:flex;flex-wrap:wrap;gap:4px 16px}
+.wrap{max-width:1200px;margin:0 auto;padding:0 16px;display:grid;grid-template-columns:240px minmax(0,1fr);gap:32px}
+aside{position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto;padding:24px 0;font-size:14px}
+aside a{display:block;text-decoration:none;color:var(--muted);padding:2px 0}
+aside a:hover{color:var(--fg)}
+aside .grp{margin-top:12px;font-weight:600;color:var(--fg)}
+main{padding:24px 0 80px;min-width:0}
+h1{font-size:30px;line-height:1.25;margin:8px 0 16px}
+h2{font-size:22px;margin:40px 0 12px;padding-top:8px;border-top:1px solid var(--line)}
+h3{font-size:18px;margin:28px 0 8px}
+p,li{max-width:76ch}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em;background:var(--code);padding:1px 5px;border-radius:4px}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto;font-size:13.5px;line-height:1.5}
+pre code{background:none;padding:0;font-size:inherit}
+table{border-collapse:collapse;margin:12px 0;font-size:14.5px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+th{background:var(--code)}
+.api{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:12px 0}
+.api h4{margin:0 0 6px;font-size:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.api h4 code{background:none;padding:0;font-size:16px;font-weight:700}
+.api pre{margin:6px 0 8px}
+.api p{margin:6px 0}
+.tag{font-size:12px;font-weight:600;background:var(--tag);color:var(--accent);padding:1px 8px;border-radius:99px}
+.tag.warn{background:var(--warn);color:inherit}
+.note{background:var(--warn);border-left:4px solid var(--warnline);padding:8px 12px;border-radius:6px;margin:12px 0}
+.where{color:var(--muted);font-size:13.5px}
+footer{color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding:16px 0;margin-top:40px}
+@media (max-width:820px){.wrap{grid-template-columns:1fr}aside{position:static;max-height:none;padding:16px 0 0;border-bottom:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<header><div class="bar"><a class="brand" href="index.html">Schnell</a><nav><a href="index.html">Overview</a><a href="sim.html">sim/</a><a href="game.html">game/</a><a href="src.html" class=on>src/</a><a href="server.html">server/ &amp; network</a><a href="guides.html">How-to guides</a></nav></div></header>
+<div class="wrap">
+<aside><a class="grp" href="#window">Window and platform</a><a class="grp" href="#render">Renderer, models and shaders</a><a class="grp" href="#camera">Camera math</a><a class="grp" href="#input">Input</a><a class="grp" href="#util">Signals, colour, components</a><a class="grp" href="#loaders">MagicaVoxel loader</a><a class="grp" href="#noise">Worley noise</a></aside>
+<main>
+<h1>src/: engine layer</h1>
+<p>A small layer over GLFW and OpenGL 4.1 used by the client. <code>src/noise</code> and <code>src/loaders</code> have no graphics and are also used by <code>sim</code>.</p>
+<div class="note">Keep <code>gl.</code> and <code>glfw.</code> calls inside <code>src/</code> where possible. That's what would make another renderer (WebGL, WebGPU) a change to <code>src/</code> only.</div>
+<h2 id="window">Window and platform</h2>
+<div class="api" id="create_window"><h4><code>Window, create_window</code></h4><pre><code>Window :: struct { handle: glfw.WindowHandle, width, height: u64 }
+create_window :: proc(width: u64, height: u64, title: cstring) -&gt; ^Window</code></pre><p>Creates a GLFW window with an OpenGL 4.1 core context.</p></div>
+<div class="api" id="set_cursor_locked"><h4><code>set_cursor_locked</code></h4><pre><code>set_cursor_locked :: proc(window: glfw.WindowHandle, locked: bool)</code></pre><p>Hidden, captured cursor with unlimited movement (GLFW <code>CURSOR_DISABLED</code>, raw motion where supported), or a normal cursor.</p></div>
+<div class="api" id="platform_init"><h4><code>platform_init, platform_shutdown, platform_poll_events</code></h4><pre><code>platform_init        :: proc() // glfw.Init
+platform_shutdown    :: proc() // glfw.Terminate
+platform_poll_events :: proc() // glfw.PollEvents, once per frame</code></pre><p></p></div>
+<h2 id="render">Renderer, models and shaders</h2>
+<div class="api" id="Model"><h4><code>Model</code><span class="tag">type</span></h4><pre><code>Model :: struct { VAO, VBO, EBO: u32, index_count: i32 }</code></pre><p>A GPU mesh. Several entities can share one. Check <code>VAO != 0</code> to see if it exists.</p></div>
+<div class="api" id="model_init"><h4><code>model_init</code></h4><pre><code>model_init :: proc(vertices: [dynamic]f32, indices: [dynamic]u32) -&gt; Model</code></pre><p>Uploads a mesh in the 9-float vertex format (position, normal, colour) to attributes 0, 1, 2.</p></div>
+<div class="api" id="model_destroy"><h4><code>model_destroy</code></h4><pre><code>model_destroy :: proc(m: ^Model)</code></pre><p>Frees the GPU buffers and zeroes the handle.</p></div>
+<div class="api" id="model_draw"><h4><code>model_draw</code></h4><pre><code>model_draw :: proc(m: Model, transform: matrix[4,4]f32, shader: Shader)</code></pre><p><b>Queues</b> a draw with this model matrix. Nothing is drawn until <code>renderer_flush</code> / <code>renderer_end</code>.</p></div>
+<div class="api" id="renderer_flush"><h4><code>renderer_flush, renderer_end</code></h4><pre><code>renderer_flush :: proc() // issue queued draws, then clear the queue
+renderer_end   :: proc() // = renderer_flush</code></pre><p>Draws the queue: binds each model, sets <code>uModel</code> and draws.</p></div>
+<div class="note"><b>Gotcha:</b> queued draws use whichever shader is current when <code>renderer_flush</code> runs, and GL state at that moment. Flush before changing shader, culling or blending between groups of draws.</div>
+<div class="api" id="renderer_clear_color"><h4><code>renderer_clear_color, renderer_start</code></h4><pre><code>renderer_clear_color :: proc(c: Color) -&gt; Color
+renderer_start       :: proc() // clear colour + depth</code></pre><p></p></div>
+<div class="api" id="shader_init"><h4><code>Shader, shader_init, use_shader</code></h4><pre><code>Shader :: struct { id: u32 }
+shader_init :: proc(vertex_source: string, fragment_source: string) -&gt; Shader // panics on compile errors
+use_shader  :: proc(s: Shader)</code></pre><p>Load sources with <code>#load("shaders/x.glsl")</code>.</p></div>
+<div class="api" id="shader_load_uniform_matrix"><h4><code>shader_load_uniform_matrix, _vec3, _float</code></h4><pre><code>shader_load_uniform_matrix :: proc(s: Shader, name: string, m: matrix[4,4]f32)
+shader_load_uniform_vec3   :: proc(s: Shader, name: string, v: [3]f32)
+shader_load_uniform_float  :: proc(s: Shader, name: string, f: f32)</code></pre><p>Sets a uniform by name on the <b>current</b> shader program (call after <code>use_shader</code>). Looks the location up every call; fine per frame, avoid per draw.</p></div>
+<div class="api" id="cull_face"><h4><code>cull_face, FACE_FRONT, FACE_BACK</code></h4><pre><code>cull_face :: proc(mode: u32)</code></pre><p>Which faces are culled.</p></div>
+<div class="api" id="RenderCommand"><h4><code>RenderCommand, renderer_init, renderer_draw</code><span class="tag warn">internal</span></h4><pre><code>RenderCommand :: struct { model: Model, transform: matrix[4,4]f32, shader: Shader }
+renderer_init :: proc() // loads GL function pointers (main.odin does this itself)
+renderer_draw :: proc(m: Model) // empty</code></pre><p></p></div>
+<div class="api" id="texture_init"><h4><code>texture_init</code><span class="tag warn">placeholder</span></h4><pre><code>texture_init :: proc()</code></pre><p>Empty stub in <code>src/texture.odin</code>, reserved for texture support (needed for a game UI).</p></div>
+<p>Shaders (<code>game/shaders/</code>): <code>vertex.glsl</code> takes <code>uModel</code>, <code>uView</code>, <code>uProjection</code>; <code>fragment.glsl</code> takes <code>uLightDir</code>, <code>uLightColor</code>, <code>uAmbientColor</code>, <code>uFogColor</code>, <code>uFogCenter</code>, <code>uFogStart</code>, <code>uFogEnd</code>.</p>
+<h2 id="camera">Camera math</h2>
+<div class="api" id="Camera"><h4><code>Camera</code><span class="tag">type</span></h4><pre><code>Camera :: struct {
+    window_handle: glfw.WindowHandle,
+    position, target, front, up: [3]f32,
+    yaw, pitch: f32, // degrees
+    fov, aspect, near, far, speed: f32,
+}</code></pre><p></p></div>
+<div class="api" id="camera_init"><h4><code>camera_init, camera_update_front, camera_view, camera_projection</code></h4><pre><code>camera_init         :: proc(aspect: f32, handle: glfw.WindowHandle) -&gt; Camera
+camera_update_front :: proc(c: ^Camera)                // front from yaw/pitch
+camera_view         :: proc(c: Camera) -&gt; matrix[4, 4]f32
+camera_projection   :: proc(c: Camera) -&gt; matrix[4, 4]f32 // perspective, fov degrees</code></pre><p></p></div>
+<h2 id="input">Input</h2>
+<div class="api" id="is_key_down"><h4><code>is_key_down, is_mouse_down</code></h4><pre><code>input.is_key_down   :: proc(window: glfw.WindowHandle, key: i32) -&gt; bool
+input.is_mouse_down :: proc(window: glfw.WindowHandle, button: i32) -&gt; bool</code></pre><p>Whether a key / mouse button is held right now (polling). Key codes are <code>input.KEY_*</code> (GLFW codes, <code>src/input/keys.odin</code>); mouse buttons are <code>glfw.MOUSE_BUTTON_*</code>. There's no pressed-this-frame helper yet: keep the previous state yourself for toggles.</p></div>
+<p>Before reading game input, respect ImGui: skip mouse input when <code>im.GetIO().WantCaptureMouse</code> and keyboard input when <code>WantCaptureKeyboard</code>.</p>
+<h2 id="util">Signals, colour, components</h2>
+<div class="api" id="Signal"><h4><code>Signal</code></h4><pre><code>Signal :: struct($T: typeid) { listeners: [dynamic]proc(T) }
+signal_connect        :: proc(sig: ^Signal($T), listener: proc(T))
+signal_emit           :: proc(sig: ^Signal($T), data: T)
+signal_disconnect_all :: proc(sig: ^Signal($T))</code></pre><p>A tiny event type: connect listeners, emit to all of them synchronously. Listeners are plain procedures (no captures), so pass what they need in <code>T</code>.</p></div>
+<div class="api" id="Color"><h4><code>Color</code><span class="tag">type</span></h4><pre><code>Color :: struct { r, g, b, a: f32 }</code></pre><p></p></div>
+<div class="api" id="components"><h4><code>components.Position, components.Model</code></h4><pre><code>Position :: struct { x, y, z: f32 }
+Model    :: struct { value: src.Model }</code></pre><p>Shared ECS components (<code>src/components</code>).</p></div>
+<h2 id="loaders">MagicaVoxel loader</h2>
+<p><span class='where'>src/loaders/vox_loader.odin</span> (package <code>vox_loader</code>). No graphics; usable from <code>sim</code>.</p>
+<div class="api" id="load_from_data"><h4><code>load_from_data, load_from_file</code></h4><pre><code>load_from_data :: proc(data: []u8, allocator := context.allocator) -&gt; (result: Vox, ok: bool)
+load_from_file :: proc(file: string, allocator := context.allocator) -&gt; (Vox, bool)</code></pre><p>Parses a <code>.vox</code> file: models (size + voxels), palette (rotated so <code>palette[color_index]</code> is right) and materials. Prefer <code>load_from_data(#load(...))</code> so the file is embedded. Free each <code>model.voxels</code> and <code>models</code> when done.</p></div>
+<div class="api" id="Vox"><h4><code>Vox, Model, Voxel, Palette</code><span class="tag">type</span></h4><pre><code>Vox     :: struct { header: Header, models: []Model, palette: Palette, material_palette: Material_Palette }
+Model   :: struct { size: [3]int, voxels: []Voxel }   // MagicaVoxel is Z-up
+Voxel   :: struct { pos: [3]u8, color_index: u8 }
+Palette :: [256]Color8                               // Color8 :: [4]u8 (RGBA)</code></pre><p></p></div>
+<h2 id="noise">Worley noise</h2>
+<div class="api" id="worley_cell_point"><h4><code>worley_cell_point, worley_noise_2d</code></h4><pre><code>noise.worley_cell_point :: proc(cell_x, cell_z: int, seed: int) -&gt; [2]f32
+noise.worley_noise_2d   :: proc(x, z: f32, seed: int) -&gt; f32</code></pre><p>The random feature point of a cell, and the distance to the nearest one. Biome regions are Worley cells.</p></div>
+<footer>Schnell developer documentation. Generated from the code in <code>game/</code>, <code>sim/</code>, <code>src/</code> and <code>server/</code>; when you change a public procedure, update its entry here.</footer>
+</main>
+</div>
+</body>
+</html>

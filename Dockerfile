@@ -2,9 +2,9 @@
 #
 # build (from the repository root, so the image can see sim/ and src/):
 #   docker build -t schnell-server .
-# run (players.json is kept in the volume):
-#   docker run -d --name schnell -p 7777:7777/udp -v schnell-data:/data schnell-server
-#   docker run -d --name schnell -p 7777:7777/udp -v schnell-data:/data schnell-server -port:7777 -seed:1234
+# run (players.json is kept in the volume; the developer docs are served on http://localhost:8080/docs/):
+#   docker run -d --name schnell -p 7777:7777/udp -p 8080:8080 -v schnell-data:/data schnell-server
+#   docker run -d --name schnell -p 7777:7777/udp -p 8080:8080 -v schnell-data:/data schnell-server -port:7777 -seed:1234
 
 # --- build ---------------------------------------------------------------------------------
 FROM debian:bookworm-slim AS build
@@ -33,10 +33,16 @@ COPY game/res ./game/res
 # odin (LLVM) writes its object file next to -out, so the folder has to exist first
 RUN mkdir -p /out && odin build server -o:speed -out:/out/schnell-server
 
+# darkhttpd serves the developer docs; it's a single C file (not packaged in Debian), pinned to a release
+ARG DARKHTTPD_VERSION=v1.16
+RUN curl -fsSL "https://raw.githubusercontent.com/emikulic/darkhttpd/${DARKHTTPD_VERSION}/darkhttpd.c" -o /tmp/darkhttpd.c \
+ && clang -O2 -o /out/darkhttpd /tmp/darkhttpd.c
+
 # --- runtime -------------------------------------------------------------------------------
 FROM debian:bookworm-slim
 
-# libenet7: the ENet runtime library; tini: forwards docker stop's SIGTERM so the server exits promptly
+# libenet7: the ENet runtime library; tini: forwards docker stop's SIGTERM (-g: to the game server
+# and the docs server) so they exit promptly
 RUN apt-get update \
  && apt-get install -y --no-install-recommends libenet7 tini \
  && rm -rf /var/lib/apt/lists/* \
@@ -44,12 +50,19 @@ RUN apt-get update \
  && mkdir -p /data && chown schnell /data
 
 COPY --from=build /out/schnell-server /usr/local/bin/schnell-server
+COPY --from=build /out/darkhttpd /usr/local/bin/darkhttpd
+COPY server/start.sh /usr/local/bin/start.sh
+
+# developer docs at /docs/; the site root redirects there
+COPY docs /srv/www/docs
+RUN printf '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=/docs/"><title>Schnell</title><a href="/docs/">Schnell docs</a>\n' > /srv/www/index.html \
+ && chmod +x /usr/local/bin/start.sh
 
 # the server writes players.json to its working directory
 WORKDIR /data
 VOLUME /data
 USER schnell
 
-EXPOSE 7777/udp
-ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/schnell-server"]
+EXPOSE 7777/udp 8080/tcp
+ENTRYPOINT ["/usr/bin/tini", "-g", "--", "/usr/local/bin/start.sh"]
 CMD ["-port:7777", "-seed:57"]

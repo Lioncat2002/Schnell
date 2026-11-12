@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schnell docs: server/ &amp; network</title>
+<style>
+:root{--bg:#fbfaf7;--fg:#1d1d1f;--muted:#5d5d66;--line:#e3e1db;--card:#ffffff;--accent:#2f5d50;--code:#f2f0ea;--tag:#e8efe9;--warn:#fff4dc;--warnline:#e9c46a}
+@media (prefers-color-scheme:dark){:root{--bg:#16171a;--fg:#e8e6e1;--muted:#a3a3ad;--line:#2c2e33;--card:#1d1f23;--accent:#8fc1ae;--code:#25272c;--tag:#233029;--warn:#2d2718;--warnline:#8a6d1f}}
+*{box-sizing:border-box}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+header{border-bottom:1px solid var(--line);background:var(--card)}
+header .bar{max-width:1200px;margin:0 auto;padding:12px 16px;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center}
+header .brand{font-weight:700;font-size:18px;color:var(--fg);text-decoration:none;margin-right:8px}
+header nav a{text-decoration:none;color:var(--muted);padding:4px 0;border-bottom:2px solid transparent}
+header nav a.on{color:var(--fg);border-bottom-color:var(--accent)}
+header nav{display:flex;flex-wrap:wrap;gap:4px 16px}
+.wrap{max-width:1200px;margin:0 auto;padding:0 16px;display:grid;grid-template-columns:240px minmax(0,1fr);gap:32px}
+aside{position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto;padding:24px 0;font-size:14px}
+aside a{display:block;text-decoration:none;color:var(--muted);padding:2px 0}
+aside a:hover{color:var(--fg)}
+aside .grp{margin-top:12px;font-weight:600;color:var(--fg)}
+main{padding:24px 0 80px;min-width:0}
+h1{font-size:30px;line-height:1.25;margin:8px 0 16px}
+h2{font-size:22px;margin:40px 0 12px;padding-top:8px;border-top:1px solid var(--line)}
+h3{font-size:18px;margin:28px 0 8px}
+p,li{max-width:76ch}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em;background:var(--code);padding:1px 5px;border-radius:4px}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto;font-size:13.5px;line-height:1.5}
+pre code{background:none;padding:0;font-size:inherit}
+table{border-collapse:collapse;margin:12px 0;font-size:14.5px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+th{background:var(--code)}
+.api{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:12px 0}
+.api h4{margin:0 0 6px;font-size:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.api h4 code{background:none;padding:0;font-size:16px;font-weight:700}
+.api pre{margin:6px 0 8px}
+.api p{margin:6px 0}
+.tag{font-size:12px;font-weight:600;background:var(--tag);color:var(--accent);padding:1px 8px;border-radius:99px}
+.tag.warn{background:var(--warn);color:inherit}
+.note{background:var(--warn);border-left:4px solid var(--warnline);padding:8px 12px;border-radius:6px;margin:12px 0}
+.where{color:var(--muted);font-size:13.5px}
+footer{color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding:16px 0;margin-top:40px}
+@media (max-width:820px){.wrap{grid-template-columns:1fr}aside{position:static;max-height:none;padding:16px 0 0;border-bottom:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<header><div class="bar"><a class="brand" href="index.html">Schnell</a><nav><a href="index.html">Overview</a><a href="sim.html">sim/</a><a href="game.html">game/</a><a href="src.html">src/</a><a href="server.html" class=on>server/ &amp; network</a><a href="guides.html">How-to guides</a></nav></div></header>
+<div class="wrap">
+<aside><a class="grp" href="#options">Command line</a><a class="grp" href="#types">Types</a><a class="grp" href="#procs">Procedures</a><a class="grp" href="#protocol-flow">Protocol flow</a><a class="grp" href="#loadtest">Load testing</a><a class="grp" href="#deploy">Deployment (Docker, Fly.io)</a></aside>
+<main>
+<h1>server/ &amp; network</h1>
+<p><span class='where'>server/main.odin</span>. A headless, authoritative server: clients send inputs, the server runs them through the same <a href='sim.html#player_simulate'><code>sim.player_simulate</code></a> the client predicts with, and sends everyone's state back.</p>
+<h2 id="options">Command line</h2>
+<table><thead><tr><th>Option</th><th>Default</th><th>Meaning</th></tr></thead><tbody><tr><td><code>-port:N</code></td><td>7777</td><td>UDP port.</td></tr><tr><td><code>-seed:N</code></td><td>57</td><td>World seed sent to every client.</td></tr><tr><td><code>-bind:host</code></td><td>all addresses</td><td>Listen on one address only. On Fly.io use <code>-bind:fly-global-services</code>. Exits if it can't be resolved.</td></tr></tbody></table>
+<table><thead><tr><th>Constant</th><th>Value</th><th>Meaning</th></tr></thead><tbody><tr><td><code>SAVE_FILE</code></td><td>players.json</td><td>Last position per player name, in the working directory.</td></tr><tr><td><code>SAVE_EVERY_SECONDS</code></td><td>30</td><td>Periodic save (also saved on every disconnect).</td></tr><tr><td><code>MAX_QUEUED_INPUTS</code></td><td>120</td><td>Inputs buffered per player; extra ones are dropped.</td></tr><tr><td><code>MAX_INPUT_BURST</code></td><td>4</td><td>Input budget: one input per tick on average, bursts up to 4 (stops speed hacks).</td></tr><tr><td><code>KEEP_CHUNKS_RADIUS</code></td><td>3</td><td>Chunks further than this from every player are freed.</td></tr><tr><td><code>PREFETCH_RADIUS</code></td><td>2</td><td>Chunks this close to a player are generated ahead on worker threads.</td></tr><tr><td><code>SPAWN</code></td><td>(0.5, 0.5)</td><td>Spawn point for new names.</td></tr></tbody></table>
+<h2 id="types">Types</h2>
+<div class="api" id="Player"><h4><code>Player</code><span class="tag">type</span></h4><pre><code>Player :: struct {
+    id: u32, peer: ^enet.Peer, name: string, welcomed: bool,
+    state: sim.PlayerState,
+    inputs: [dynamic]sim.PlayerInput, // received, not yet applied
+    last_seq: u32,                    // last applied (acked in snapshots)
+    input_budget: int,
+    newest_seq: u32,                  // last queued (older repeats skipped)
+}</code></pre><p></p></div>
+<div class="api" id="Server"><h4><code>Server</code><span class="tag">type</span></h4><pre><code>Server :: struct {
+    host: ^enet.Host, terrain: sim.Terrain, jobs: sim.ChunkJobs,
+    players: map[u32]^Player, next_id: u32, tick: u32,
+    saved: map[string][3]f32,
+}</code></pre><p></p></div>
+<h2 id="procs">Procedures</h2>
+<div class="api" id="main"><h4><code>main</code></h4><pre><code>main :: proc()</code></pre><p>Parses options, initialises ENet, templates and chunk workers, listens, loads saves, then runs the 60 Hz loop: handle events until the tick is due, <code>server_tick</code>, periodic saves, clear the temp allocator.</p></div>
+<div class="api" id="handle_event"><h4><code>handle_event</code></h4><pre><code>handle_event :: proc(s: ^Server, event: enet.Event)</code></pre><p>CONNECT creates a <code>Player</code> (id stored in <code>peer.data</code>); RECEIVE dispatches to <code>handle_message</code>; DISCONNECT saves and frees the player.</p></div>
+<div class="api" id="handle_message"><h4><code>handle_message</code></h4><pre><code>handle_message :: proc(s: ^Server, p: ^Player, data: []u8)</code></pre><p><b>Hello</b>: checks <code>PROTOCOL_VERSION</code>, spawns at the saved position or <code>SPAWN</code>, replies Welcome. <b>Input</b>: queues new inputs (skipping repeats). Add handlers for new client → server messages here, and validate them: never trust the client.</p></div>
+<div class="api" id="server_tick"><h4><code>server_tick</code></h4><pre><code>server_tick :: proc(s: ^Server)</code></pre><p>Collects worker chunks, prefetches around players, applies queued inputs within each player's budget (generating the 3×3 around them on the spot if needed), sends snapshots every <code>SNAPSHOT_EVERY</code> ticks and unloads far chunks once a second. Add per-tick server logic (NPC AI, timers) here.</p></div>
+<div class="api" id="send_snapshots"><h4><code>send_snapshots</code></h4><pre><code>send_snapshots :: proc(s: ^Server)</code></pre><p>Each welcomed player gets every player's state plus their own <code>ack_seq</code>.</p></div>
+<div class="api" id="unload_far_chunks"><h4><code>unload_far_chunks</code></h4><pre><code>unload_far_chunks :: proc(s: ^Server)</code></pre><p>Frees chunks more than <code>KEEP_CHUNKS_RADIUS</code> from every player.</p></div>
+<div class="api" id="send"><h4><code>send</code></h4><pre><code>send :: proc(peer: ^enet.Peer, channel: u8, data: []u8, reliable: bool)</code></pre><p>Sends a packet to one peer (ENet copies the data).</p></div>
+<div class="api" id="remember_player"><h4><code>remember_player, load_saves, write_saves</code></h4><pre><code>remember_player :: proc(s: ^Server, p: ^Player)
+load_saves      :: proc(s: ^Server)
+write_saves     :: proc(s: ^Server)</code></pre><p>Positions by name in <code>players.json</code> (<code>core:encoding/json</code>). Extend these to save more per-player data.</p></div>
+<h2 id="protocol-flow">Protocol flow</h2>
+<pre><code>client                                   server
+  CONNECT  ------------------------------&gt;  new Player
+  Hello {version, name}   (reliable)  --&gt;  version check, spawn (saved position or SPAWN)
+  &lt;-- Welcome {player_id, seed, state}       (reliable)
+  every tick:
+    Input {last 4 inputs} (unreliable) --&gt;  queued; applied &lt;= 1 per tick (budget)
+  &lt;-- Snapshot {tick, ack_seq, players[]}    (unreliable, 20 per second)
+  client: reset to own state, replay inputs newer than ack_seq; draw others 100 ms behind
+  DISCONNECT ----------------------------&gt;  save position, free player</code></pre>
+<p>Why prediction never visibly snaps: both sides run the same deterministic <code>sim.player_simulate</code> on the same inputs and terrain, so the replayed state equals the predicted one. The load tester checks this (<b>corrections</b> should be 0).</p>
+<h2 id="loadtest">Load testing</h2>
+<p><code>tools/loadtest/main.odin</code> connects N bots through one ENet host. Bots wander, jump and predict like the real client. It reports joined / no answer / refused / dropped, snapshots per second per bot, the <b>worst gap between snapshots</b> (server hitches show up here), <b>corrections</b> and round-trip time.</p>
+<pre><code>odin run tools/loadtest -o:speed -- -bots:100 -seconds:60 -ramp:20 -connect:127.0.0.1:7777</code></pre>
+<div class="note">Bots save under the names <code>bot0</code>, <code>bot1</code>, … in the server's <code>players.json</code>. Point the tester at a test server (another port), not the one you play on.</div>
+<h2 id="deploy">Deployment (Docker, Fly.io)</h2>
+<ul><li><b>Dockerfile</b> (repository root): builds the server with Odin <code>dev-2026-10</code> (matching development), then a slim runtime image with <code>libenet7</code>, <code>darkhttpd</code> and <code>tini</code>. <code>server/start.sh</code> serves <code>/srv/www</code> (these docs under <code>/docs/</code>, <code>/</code> redirects there) on <b>HTTP 8080</b> and runs the game server on <b>UDP 7777</b>.</li><li><b>Saves</b>: <code>players.json</code> lives in <code>/data</code> (a volume).</li><li><b>fly.toml</b>: <code>[http_service]</code> on 8080 gives <code>https://schnell.fly.dev/docs/</code>; <code>[[services]]</code> with <code>protocol = 'udp'</code> on 7777 is the game. Both stay up (<code>auto_stop_machines = 'off'</code>).</li><li><b>Once</b>: <code>fly ips allocate-v4</code> (UDP needs a dedicated IPv4) and <code>fly volumes create data --region fra --size 1</code>. Then <code>fly deploy</code>.</li><li>Players connect with <code>-connect:schnell.fly.dev:7777</code>.</li></ul>
+<pre><code>docker build -t schnell-server .
+docker run -d -p 7777:7777/udp -p 8080:8080 -v schnell-data:/data schnell-server
+# docs: http://localhost:8080/docs/</code></pre>
+<footer>Schnell developer documentation. Generated from the code in <code>game/</code>, <code>sim/</code>, <code>src/</code> and <code>server/</code>; when you change a public procedure, update its entry here.</footer>
+</main>
+</div>
+</body>
+</html>

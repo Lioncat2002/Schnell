@@ -5,6 +5,7 @@
 # Schnell's game server speaks ENet, which is UDP. Fly's UDP rules:
 #   - the app needs a dedicated IPv4 address:  fly ips allocate-v4
 #   - the server has to listen on the "fly-global-services" address, not 0.0.0.0 (see -bind below)
+# the same machine serves the developer docs over HTTPS at https://schnell.fly.dev/docs/
 #
 
 app = 'schnell'
@@ -23,6 +24,16 @@ primary_region = 'fra'
   source = 'data'
   destination = '/data'
 
+# developer docs (darkhttpd on 8080, started by server/start.sh)
+[http_service]
+  internal_port = 8080
+  force_https = true
+  processes = ['app']
+  auto_stop_machines = 'off'
+  auto_start_machines = false
+  min_machines_running = 1
+
+# the game server
 [[services]]
   internal_port = 7777
   protocol = 'udp'
