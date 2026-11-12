@@ -8,7 +8,7 @@ import "core:math/linalg"
 
 PLAYER_SIZE    :: 0.8  // cube edge length in world units (one block = 1)
 PLAYER_GRAVITY :: 25.0
-PLAYER_JUMP    :: 8.0
+PLAYER_JUMP    :: 12.0
 PLAYER_STEP    :: 1.0  // highest ledge the player walks up without jumping
 PLAYER_SPEED   :: 6.0
 PLAYER_HEIGHT :: 0.9
