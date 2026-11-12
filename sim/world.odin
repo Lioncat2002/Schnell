@@ -130,6 +130,33 @@ chunk_rng_seed :: proc(seed: int, coord: [2]int, salt: u64) -> u64 {
 	return h
 }
 
+// ground height of one column (1 above the top terrain block, before boulders, trees and structures).
+// uses the same formula as chunk_build, with a window just wide enough for the blur to give the same
+// value, so it matches the generated chunk exactly without generating it
+terrain_height_at :: proc(seed: int, x, z: int) -> int {
+	PAD :: BIOME_BLEND_PAD
+	N :: 2 * PAD + 1
+	base := make([]f32, N * N, context.temp_allocator)
+	amp := make([]f32, N * N, context.temp_allocator)
+	for j in 0..<N {
+		for i in 0..<N {
+			terrain := biome_terrain(get_biome(x - PAD + i, z - PAD + j, seed))
+			base[i + j * N] = terrain.base
+			amp[i + j * N] = terrain.amplitude
+		}
+	}
+	blur_2d(base, N, N, BIOME_BLEND_RADIUS)
+	blur_2d(amp, N, N, BIOME_BLEND_RADIUS)
+	k := PAD + PAD * N
+	return column_height(base[k], amp[k], seed, x, z)
+}
+
+// the terrain height formula, shared by chunk_build and terrain_height_at
+column_height :: proc(base, amp: f32, seed: int, x, z: int) -> int {
+	n := clamp(fbm_noise_2d(f64(x), f64(z), 4, i64(seed)) * 0.8 + 0.5, 0, 1)
+	return clamp(int(base + amp * n), 1, WORLD_HEIGHT - 8) // leave room for boulders
+}
+
 // generates a chunk into t right now, on this thread (see chunk_jobs.odin for background generation)
 chunk_generate :: proc(t: ^Terrain, coord: [2]int) {
 	t.chunks[coord] = chunk_build(t.seed, coord)
@@ -139,6 +166,7 @@ chunk_generate :: proc(t: ^Terrain, coord: [2]int) {
 // threads can run it; the same seed and coord always give the same chunk
 chunk_build :: proc(seed: int, coord: [2]int) -> ^Chunk {
 	assert(tree_templates_ready, "call sim.tree_templates_init() before generating chunks")
+	assert(structures_ready, "call sim.structures_init() before generating chunks")
 
 	c := new(Chunk)
 	c.seed = seed
@@ -171,8 +199,7 @@ chunk_build :: proc(seed: int, coord: [2]int) -> ^Chunk {
 	for z in 0..<CHUNK_SIZE {
 		for x in 0..<CHUNK_SIZE {
 			k := (x + PAD) + (z + PAD) * N
-			n := clamp(fbm_noise_2d(f64(ox + x), f64(oz + z), 4, i64(seed)) * 0.8 + 0.5, 0, 1)
-			h := clamp(int(base[k] + amp[k] * n), 1, WORLD_HEIGHT - 8) // leave room for boulders
+			h := column_height(base[k], amp[k], seed, ox + x, oz + z)
 
 			biome := biomes[k]
 			for y in 0..<h {
@@ -189,6 +216,8 @@ chunk_build :: proc(seed: int, coord: [2]int) -> ^Chunk {
 		return biomes[(x + PAD) + (z + PAD) * N]
 	}
 
+	structures_stamp(g, seed, ox, oz)
+
 	state := rand.create(chunk_rng_seed(seed, coord, 1))
 	context.random_generator = rand.default_random_generator(&state)
 
@@ -202,6 +231,7 @@ chunk_build :: proc(seed: int, coord: [2]int) -> ^Chunk {
 
 		biome := chunk_biome(biomes, x, z)
 		if rand.float32() >= boulder_chance(biome) do continue
+		if structure_any_near(ox + x, oz + z, margin) do continue
 
 		y := voxel_get_floor(g^, x, z)
 		if voxel_grid_get(g^, x, y - 1, z) == .Water do continue
@@ -229,6 +259,7 @@ chunk_build :: proc(seed: int, coord: [2]int) -> ^Chunk {
 		hx, hz := template.width / 2, template.depth / 2
 		if x < hx || x >= CHUNK_SIZE - hx || z < hz || z >= CHUNK_SIZE - hz do continue // would cross the chunk edge
 		if y + template.height > WORLD_HEIGHT do continue
+		if structure_any_near(ox + x, oz + z, max(hx, hz) + 1) do continue
 
 		stamp_tree(g, template, x, y, z)
 		append(&c.trees, TreeSpawn{

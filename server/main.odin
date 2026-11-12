@@ -69,6 +69,7 @@ main :: proc() {
 
 	// trees are stamped into chunks from these templates; clients build the same ones
 	sim.tree_templates_init()
+	sim.structures_init()
 	sim.chunk_jobs_start(&s.jobs)
 	defer sim.chunk_jobs_stop(&s.jobs)
 	address := enet.Address{host = enet.HOST_ANY, port = u16(port)}

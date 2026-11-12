@@ -3,6 +3,7 @@
 odin-imgui
 odecs
 game
+!game/res
 tools
 docs
 *.bin

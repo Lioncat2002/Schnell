@@ -23,6 +23,22 @@ orbit: struct {
 	last_mouse: [2]f64,
 	rotating:   bool, // right drag started outside the UI, keep rotating even if the cursor crosses a panel
 	follow_y:   f32,
+	cursor_locked: bool, // hidden and captured: mouse movement turns the camera. Esc releases it, a click captures it again
+}
+
+// locks (hides and captures) or releases the mouse cursor. while locked, ImGui ignores the mouse,
+// so the hidden cursor can't click panels
+camera_set_cursor_locked :: proc(app: ^App, locked: bool) {
+	orbit.cursor_locked = locked
+	src.set_cursor_locked(app.window_handle, locked)
+
+	io := im.GetIO()
+	if locked do io.ConfigFlags += {.NoMouse}
+	else do io.ConfigFlags -= {.NoMouse}
+
+	// the cursor jumps when the mode changes; start measuring movement from where it is now
+	mx, my := glfw.GetCursorPos(app.window_handle)
+	orbit.last_mouse = {mx, my}
 }
 
 camera_init_isometric :: proc(camera: ^src.Camera) {
@@ -52,14 +68,23 @@ camera_update :: proc(app: ^App) {
 	}
 	orbit.distance = clamp(orbit.distance, CAMERA_MIN_DISTANCE, CAMERA_MAX_DISTANCE)
 
+	// Esc releases the cursor; clicking into the game (not on a panel) captures it again
+	if orbit.cursor_locked && input.is_key_down(camera.window_handle, input.KEY_ESCAPE) {
+		camera_set_cursor_locked(app, false)
+	} else if !orbit.cursor_locked && !io.WantCaptureMouse && input.is_mouse_down(camera.window_handle, glfw.MOUSE_BUTTON_LEFT) {
+		camera_set_cursor_locked(app, true)
+	}
+
 	mx, my := glfw.GetCursorPos(camera.window_handle)
 	mouse := [2]f64{mx, my}
 	delta := mouse - orbit.last_mouse
 	orbit.last_mouse = mouse
 
-
-	camera.yaw += f32(delta.x) * CAMERA_MOUSE_SENSITIVITY
-	camera.pitch -= f32(delta.y) * CAMERA_MOUSE_SENSITIVITY
+	// the camera only turns while the cursor is captured, so moving to a panel doesn't spin it
+	if orbit.cursor_locked {
+		camera.yaw += f32(delta.x) * CAMERA_MOUSE_SENSITIVITY
+		camera.pitch -= f32(delta.y) * CAMERA_MOUSE_SENSITIVITY
+	}
 
 	camera.yaw = math.mod(camera.yaw + 360, 360) // keep it in the UI slider's range
 	camera.pitch = clamp(camera.pitch, -89, -10)
@@ -76,12 +101,12 @@ camera_update :: proc(app: ^App) {
 	camera.position = target - camera.front * orbit.distance
 
 	// keep the camera above the ground
-	ground := f32(
+	/*ground := f32(
 		sim.terrain_get_floor(
 			&app.terrain,
 			int(math.floor(camera.position.x)),
 			int(math.floor(camera.position.z)),
 		),
-	)
-	camera.position.y = max(camera.position.y, ground + 0.3)
+	)*/
+	camera.position.y = max(camera.position.y, 0.3)
 }

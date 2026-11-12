@@ -21,3 +21,11 @@ create_window :: proc(width: u64, height: u64, title: cstring) -> ^Window {
     w.height = height
     return w
 }
+
+// hides the cursor and keeps it in the window, reporting unlimited mouse movement (for mouse-look);
+// unlocked, the cursor is normal again
+set_cursor_locked :: proc(window: glfw.WindowHandle, locked: bool) {
+    glfw.SetInputMode(window, glfw.CURSOR, locked ? glfw.CURSOR_DISABLED : glfw.CURSOR_NORMAL)
+    // raw motion skips the OS mouse acceleration while locked, where supported
+    if glfw.RawMouseMotionSupported() do glfw.SetInputMode(window, glfw.RAW_MOUSE_MOTION, locked ? 1 : 0)
+}

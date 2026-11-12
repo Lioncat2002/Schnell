@@ -1,5 +1,7 @@
 package game
 
+import "../sim"
+
 MeshData :: struct {
     vertices: [dynamic]f32, // pos(3) normal(3) color(3)
     indices:  [dynamic]u32,
@@ -15,6 +17,9 @@ MaskCell :: struct {
 AO_CURVE :: [4]f32{0.7, 0.7, 0.85, 1.0}
 
 block_color :: proc(id: BlockID) -> [3]f32 {
+    // colours from stamped .vox structures
+    if u8(id) >= sim.VOX_BLOCK_FIRST do return sim.structure_colors[u8(id) - sim.VOX_BLOCK_FIRST]
+
     switch id {
     case .Grass: return {0.463, 0.722, 0.275}
     case .Dirt:  return {0.45, 0.28, 0.13}

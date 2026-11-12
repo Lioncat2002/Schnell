@@ -6,7 +6,7 @@ import "core:mem"
 // messages are packed structs copied straight into packets; both ends are the same build, so the
 // layout and byte order always match. the first byte of every message is its MsgType.
 
-PROTOCOL_VERSION :: 2 // 2: trees stamped into the chunks
+PROTOCOL_VERSION :: 3 // 2: trees stamped into the chunks, 3: .vox structures stamped into the chunks
 DEFAULT_PORT     :: 7777
 MAX_PLAYERS      :: 32
 NAME_LEN         :: 32

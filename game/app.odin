@@ -70,6 +70,7 @@ game_init :: proc(app: ^App) {
 
 	// trees are stamped into the chunks from these templates (the server builds the same ones)
 	sim.tree_templates_init()
+	sim.structures_init() // .vox buildings stamped into the chunks (sim/structures.odin)
 	sim.chunk_jobs_start(&app.chunk_jobs)
 
 	src.signal_connect(&app.noise_switch_event, proc(e: NoiseSwitchEvent) {
@@ -109,14 +110,6 @@ game_init :: proc(app: ^App) {
 	ui_multiplayer_defaults(address != "" ? address : "127.0.0.1", port, name)
 	if address != "" do net_connect(app, address, port, name)
 
-	// test: tree_v2.vox at the world origin, standing on the terrain (1 voxel = 1 block)
-	if vox_test, ok := vox_mesh_from_data(#load("res/test_house.vox"), 1); ok {
-		sim.terrain_ensure_generated(&app.terrain, 0, 0)
-		y := f32(sim.terrain_get_floor(&app.terrain, 0, 0))
-		ecs.add_entity(app.world, components.Position{0, y, 0}, components.Model{src.model_init(vox_test.vertices, vox_test.indices)})
-		delete(vox_test.vertices)
-		delete(vox_test.indices)
-	}
 
     ui_init()
 	//io.ConfigFlags += {.ViewportsEnable}
@@ -130,6 +123,9 @@ game_init :: proc(app: ^App) {
 
 	imgui_impl_glfw.InitForOpenGL(app.window_handle, true)
 	imgui_impl_opengl3.Init("#version 150")
+
+	// capture the mouse for mouse-look (after ImGui exists: locking also tells ImGui to ignore the mouse)
+	camera_set_cursor_locked(app, true)
 }
 
 game_update :: proc(app: ^App) {
@@ -232,6 +228,7 @@ game_draw :: proc(app: ^App) {
 }
 
 game_shutdown :: proc(app: ^App) {
+	camera_set_cursor_locked(app, false) // give the cursor back
 	net_shutdown(app) // tells the server we left, so it saves our position
 	sim.chunk_jobs_stop(&app.chunk_jobs)
 }

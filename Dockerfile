@@ -24,10 +24,12 @@ RUN mkdir -p /opt/odin \
 ENV PATH="/opt/odin:${PATH}"
 
 WORKDIR /src
-# only what the server imports: server -> sim -> src/noise
+# only what the server imports: server -> sim -> src/noise, src/loaders
 COPY server ./server
 COPY sim ./sim
 COPY src ./src
+# .vox buildings are embedded into the server (sim/structures.odin)
+COPY game/res ./game/res
 # odin (LLVM) writes its object file next to -out, so the folder has to exist first
 RUN mkdir -p /out && odin build server -o:speed -out:/out/schnell-server
 
