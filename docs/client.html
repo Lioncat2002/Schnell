@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Schnell docs: game/</title>
+<title>Schnell docs: client/</title>
 <style>
 :root{--bg:#fbfaf7;--fg:#1d1d1f;--muted:#5d5d66;--line:#e3e1db;--card:#ffffff;--accent:#2f5d50;--code:#f2f0ea;--tag:#e8efe9;--warn:#fff4dc;--warnline:#e9c46a}
 @media (prefers-color-scheme:dark){:root{--bg:#16171a;--fg:#e8e6e1;--muted:#a3a3ad;--line:#2c2e33;--card:#1d1f23;--accent:#8fc1ae;--code:#25272c;--tag:#233029;--warn:#2d2718;--warnline:#8a6d1f}}
@@ -47,24 +47,24 @@ footer{color:var(--muted);font-size:13px;border-top:1px solid var(--line);paddin
 </style>
 </head>
 <body>
-<header><div class="bar"><a class="brand" href="index.html">Schnell</a><nav><a href="index.html">Overview</a><a href="sim.html">sim/</a><a href="game.html" class=on>game/</a><a href="src.html">src/</a><a href="server.html">server/ &amp; network</a><a href="guides.html">How-to guides</a></nav></div></header>
+<header><div class="bar"><a class="brand" href="index.html">Schnell</a><nav><a href="index.html">Overview</a><a href="sim.html">sim/</a><a href="client.html" class=on>client/</a><a href="engine.html">engine/</a><a href="server.html">server/ &amp; network</a><a href="guides.html">How-to guides</a></nav></div></header>
 <div class="wrap">
 <aside><a class="grp" href="#app">App and the frame</a><a class="grp" href="#ecs">ECS entities and components</a><a class="grp" href="#streaming">Chunk streaming and meshing</a><a class="grp" href="#meshing">Greedy mesher and block colours</a><a class="grp" href="#models">Models from .vox files</a><a class="grp" href="#player">Local player</a><a class="grp" href="#camera">Camera</a><a class="grp" href="#net">Network client</a><a class="grp" href="#ui">ImGui panels</a></aside>
 <main>
-<h1>game/: the client</h1>
+<h1>client/: the game client</h1>
 <p>The program players run (with <code>main.odin</code>). It owns the window loop, meshing, drawing, input, camera, UI, ECS entities and the network client. Everything it needs from the world comes from <a href='sim.html'><code>sim/</code></a>.</p>
 <h2 id="app">App and the frame</h2>
-<p><span class='where'>game/app.odin</span></p>
+<p><span class='where'>client/app.odin</span></p>
 <div class="api" id="App"><h4><code>App</code><span class="tag">type</span></h4><pre><code>App :: struct {
     world:           ^ecs.World,         // odecs world: every drawable entity
-    shader:          src.Shader,         // main lit shader (vertex.glsl / fragment.glsl)
-    outline_shader:  src.Shader,         // unused outline pass
-    camera:          src.Camera,
+    shader:          engine.Shader,         // main lit shader (vertex.glsl / fragment.glsl)
+    outline_shader:  engine.Shader,         // unused outline pass
+    camera:          engine.Camera,
     dt:              f32,                // frame time, seconds
     width, height:   f32,                // framebuffer size
     window_handle:   glfw.WindowHandle,
-    color:           src.Color,          // sky / clear / fog colour
-    noise_switch_event: src.Signal(NoiseSwitchEvent), // emitted to regenerate the world
+    color:           engine.Color,          // sky / clear / fog colour
+    noise_switch_event: engine.Signal(NoiseSwitchEvent), // emitted to regenerate the world
     seed:            i32,                // world seed (the server's once online)
     terrain:         Terrain,            // chunk data (sim)
     chunk_jobs:      sim.ChunkJobs,      // chunk worker threads
@@ -80,20 +80,20 @@ footer{color:var(--muted);font-size:13px;border-top:1px solid var(--line);paddin
 <div class="api" id="game_shutdown"><h4><code>game_shutdown</code></h4><pre><code>game_shutdown :: proc(app: ^App)</code></pre><p>Releases the cursor, disconnects (so the server saves your position) and stops the chunk workers.</p></div>
 <div class="api" id="NoiseSwitchEvent"><h4><code>NoiseSwitchEvent</code><span class="tag">type</span></h4><pre><code>NoiseSwitchEvent :: struct { message: string, app: ^App }</code></pre><p>Payload of <code>app.noise_switch_event</code>. Its listener calls <a href='#terrain_reset'><code>terrain_reset</code></a> with <code>app.seed</code> and respawns the player on the new terrain.</p></div>
 <h2 id="ecs">ECS entities and components</h2>
-<p><span class='where'>game/game_components/, src/components/</span>. Entities are distinguished by <b>tag components</b>; each kind is drawn by its own query and removed <b>by ID</b>, never by a broad query.</p>
+<p><span class='where'>client/game_components/, engine/components/</span>. Entities are distinguished by <b>tag components</b>; each kind is drawn by its own query and removed <b>by ID</b>, never by a broad query.</p>
 <table><thead><tr><th>Entity</th><th>Components</th><th>Created / removed in</th></tr></thead><tbody><tr><td>Terrain chunk mesh</td><td><code>Position</code>, <code>Model</code>, <code>TerrainChunk{coord}</code></td><td><a href='#chunk_mesh'><code>chunk_mesh</code></a> / <a href='#chunk_unload'><code>chunk_unload</code></a></td></tr><tr><td>Local player</td><td><code>Position</code>, <code>Model</code>, <code>Facing</code>, <code>LocalPlayer</code></td><td><a href='#player_init'><code>player_init</code></a></td></tr><tr><td>Remote player</td><td><code>Position</code>, <code>Model</code>, <code>Facing</code>, <code>RemotePlayer{id}</code></td><td><a href='#net_remote_snapshot'><code>net_remote_snapshot</code></a> / <a href='#net_remove_remote'><code>net_remove_remote</code></a></td></tr></tbody></table>
 <div class="api" id="components"><h4><code>Position, Model</code><span class="tag">type</span></h4><pre><code>components.Position :: struct { x, y, z: f32 }
-components.Model    :: struct { value: src.Model }</code></pre><p>Shared components from <code>src/components</code>. <code>Model</code> holds a GPU model handle; several entities can share one.</p></div>
+components.Model    :: struct { value: engine.Model }</code></pre><p>Shared components from <code>engine/components</code>. <code>Model</code> holds a GPU model handle; several entities can share one.</p></div>
 <div class="api" id="tags"><h4><code>Facing, LocalPlayer, RemotePlayer, TerrainChunk</code><span class="tag">type</span></h4><pre><code>Facing       :: struct { radians: f32 } // drawn rotated around y
 LocalPlayer  :: struct {}
 RemotePlayer :: struct { id: u32 }
 TerrainChunk :: struct { coord: [2]int }</code></pre><p>Game tag components.</p></div>
 <div class="note"><code>ecs.get_component</code> returns a pointer into odecs storage, which can move when entities are added. Fetch it again when you need it; don't keep it across frames.</div>
 <h2 id="streaming">Chunk streaming and meshing</h2>
-<p><span class='where'>game/world_gen.odin</span></p>
+<p><span class='where'>client/world_gen.odin</span></p>
 <table><thead><tr><th>Constant</th><th>Value</th><th>Meaning</th></tr></thead><tbody><tr><td><code>CHUNK_BUILD_BUDGET_MS</code></td><td>4</td><td>Main-thread time per frame for meshing.</td></tr><tr><td><code>CHUNK_UNLOAD_MARGIN</code></td><td>2</td><td>Chunks beyond the load radius + this are freed (avoids load/unload flicker).</td></tr><tr><td><code>MAX_CHUNKS_IN_FLIGHT</code></td><td>32</td><td>Requests queued for the workers at once, so the nearest are always next.</td></tr></tbody></table>
 <div class="api" id="ChunkRender"><h4><code>ChunkRender, ChunkStreaming</code><span class="tag">type</span></h4><pre><code>ChunkRender :: struct {
-    model:  src.Model,    // zero when the chunk has no faces
+    model:  engine.Model,    // zero when the chunk has no faces
     entity: ecs.EntityID, // the TerrainChunk entity; only exists when model does
 }
 ChunkStreaming :: struct {
@@ -108,11 +108,11 @@ ChunkStreaming :: struct {
 <div class="api" id="streaming_set_load_radius"><h4><code>streaming_set_load_radius</code><span class="tag warn">internal</span></h4><pre><code>streaming_set_load_radius :: proc(st: ^ChunkStreaming, radius: int)</code></pre><p>Rebuilds the nearest-first offset list when the radius changes.</p></div>
 <div class="api" id="chunk_distance"><h4><code>chunk_distance</code></h4><pre><code>chunk_distance :: proc(origin: [3]f32, p: [3]f32) -&gt; f32</code></pre><p>Horizontal distance from <code>p</code> to the nearest point of the chunk footprint at <code>origin</code>. Used for culling.</p></div>
 <h2 id="meshing">Greedy mesher and block colours</h2>
-<p><span class='where'>game/greedy_mesh.odin</span>. Turns voxel grids into triangle meshes, merging equal faces into large quads, with per-vertex ambient occlusion baked into the vertex colour.</p>
+<p><span class='where'>client/greedy_mesh.odin</span>. Turns voxel grids into triangle meshes, merging equal faces into large quads, with per-vertex ambient occlusion baked into the vertex colour.</p>
 <div class="api" id="MeshData"><h4><code>MeshData</code><span class="tag">type</span></h4><pre><code>MeshData :: struct {
     vertices: [dynamic]f32, // 9 floats per vertex: position(3) normal(3) colour(3)
     indices:  [dynamic]u32,
-}</code></pre><p>CPU mesh, passed to <a href='src.html#model_init'><code>src.model_init</code></a>. Free both arrays afterwards.</p></div>
+}</code></pre><p>CPU mesh, passed to <a href='engine.html#model_init'><code>engine.model_init</code></a>. Free both arrays afterwards.</p></div>
 <div class="api" id="block_color"><h4><code>block_color</code></h4><pre><code>block_color :: proc(id: BlockID) -&gt; [3]f32</code></pre><p>The colour of each block (RGB 0..1). IDs from <code>VOX_BLOCK_FIRST</code> up return the stamped building's colour from <code>sim.structure_colors</code>. <b>Add a case for every new named block</b> (the compiler requires full coverage).</p></div>
 <div class="api" id="greedy_mesh_volume"><h4><code>greedy_mesh_volume</code></h4><pre><code>greedy_mesh_volume :: proc(g: VoxelGrid, palette: ^VoxPalette = nil) -&gt; MeshData</code></pre><p>Meshes a whole grid. With a <code>palette</code>, cells are palette indices (e.g. a raw <code>.vox</code>) coloured from it instead of <code>block_color</code>.</p></div>
 <div class="api" id="greedy_mesh_region"><h4><code>greedy_mesh_region</code></h4><pre><code>greedy_mesh_region :: proc(g: VoxelGrid, origin, dims: [3]int, palette: ^VoxPalette = nil) -&gt; MeshData</code></pre><p>Meshes the box <code>[origin, origin+dims)</code>; vertex positions are relative to <code>origin</code>. Blocks outside the box are read (to hide faces and for AO) but only faces owned by blocks inside are emitted, so neighbouring regions never duplicate faces.</p></div>
@@ -124,12 +124,12 @@ emit_quad :: proc(mesh: ^MeshData, base, du, dv: [3]int, axis: int, negate_face:
 MaskCell   :: struct { block: BlockID, ao: [4]u8 }
 VoxPalette :: [256][3]f32</code></pre><p>Mesher internals: corner occlusion, quad output (splits along the brighter diagonal) and the sweep mask.</p></div>
 <h2 id="models">Models from .vox files</h2>
-<p><span class='where'>game/vox_model.odin, game/tree_manager.odin</span></p>
+<p><span class='where'>client/vox_model.odin, client/tree_manager.odin</span></p>
 <div class="api" id="vox_mesh_from_data"><h4><code>vox_mesh_from_data</code></h4><pre><code>vox_mesh_from_data :: proc(data: []u8, voxel_size: f32) -&gt; (MeshData, bool)</code></pre><p>A mesh from the first model of a MagicaVoxel file (use <code>#load</code>), coloured from its palette, scaled to <code>voxel_size</code> world units per voxel, base at y=0, centred on the middle of its bottom layer. For decorative models drawn as entities (no collision). For buildings that collide, use <a href='sim.html#structures'>sim structures</a> instead.</p><p>Axes: MagicaVoxel is Z-up; game <code>(x, y, z)</code> = vox <code>(x, z, size.y−1−y)</code>, so the vox <b>y = 0</b> side faces game <b>+Z</b>, the way a player faces when walking.</p></div>
 <div class="api" id="load_gltf_mesh"><h4><code>load_gltf_mesh, get_vertex_color</code><span class="tag warn">legacy</span></h4><pre><code>load_gltf_mesh   :: proc(path: string) -&gt; MeshData
 get_vertex_color :: proc(palette_pixels: []u8, palette_width, palette_channels: int, u: f32) -&gt; [3]f32</code></pre><p>glTF loading from the first tree model (uses <code>vendor:cgltf</code>). Unused; remove before a web build.</p></div>
 <h2 id="player">Local player</h2>
-<p><span class='where'>game/player.odin</span>. Movement runs in fixed <code>TICK_DT</code> steps through <a href='sim.html#player_simulate'><code>sim.player_simulate</code></a>. Online, each step's input is sent to the server and kept until acknowledged.</p>
+<p><span class='where'>client/player.odin</span>. Movement runs in fixed <code>TICK_DT</code> steps through <a href='sim.html#player_simulate'><code>sim.player_simulate</code></a>. Online, each step's input is sent to the server and kept until acknowledged.</p>
 <div class="api" id="LocalPrediction"><h4><code>LocalPrediction</code><span class="tag">type</span></h4><pre><code>LocalPrediction :: struct {
     state:       sim.PlayerState,
     prev_state:  sim.PlayerState,          // one tick earlier, for smooth drawing
@@ -146,19 +146,19 @@ player_render_position :: proc(app: ^App) -&gt; [3]f32 // blended between the la
 <div class="api" id="player_transform"><h4><code>player_transform</code></h4><pre><code>player_transform :: proc(facing: game_components.Facing, pos: components.Position) -&gt; matrix[4, 4]f32</code></pre><p>Model matrix: translate to <code>pos</code>, rotate by <code>facing</code>.</p></div>
 <div class="api" id="player_cube_mesh"><h4><code>player_cube_mesh</code></h4><pre><code>player_cube_mesh :: proc(body, front: [3]f32) -&gt; MeshData</code></pre><p>A <code>PLAYER_SIZE</code> cube with its base at y=0; the +Z face uses <code>front</code> so you can see which way it faces.</p></div>
 <h2 id="camera">Camera</h2>
-<p><span class='where'>game/camera.odin</span>. Orbits the player from <code>orbit.distance</code>, starting at the isometric angle.</p>
+<p><span class='where'>client/camera.odin</span>. Orbits the player from <code>orbit.distance</code>, starting at the isometric angle.</p>
 <table><thead><tr><th>Constant</th><th>Value</th></tr></thead><tbody><tr><td><code>ISO_YAW</code> / <code>ISO_PITCH</code></td><td>45° / −35.264°</td></tr><tr><td><code>CAMERA_MOUSE_SENSITIVITY</code></td><td>0.2 degrees per pixel</td></tr><tr><td><code>CAMERA_ZOOM_STEP</code></td><td>0.1 (10% per scroll notch)</td></tr><tr><td><code>CAMERA_ZOOM_KEY_SPEED</code></td><td>×1.5 per second with +/− held</td></tr><tr><td><code>CAMERA_MIN_DISTANCE</code> / <code>CAMERA_MAX_DISTANCE</code></td><td>3 / 60</td></tr></tbody></table>
-<div class="api" id="camera_init_isometric"><h4><code>camera_init_isometric</code></h4><pre><code>camera_init_isometric :: proc(camera: ^src.Camera)</code></pre><p>Sets the isometric yaw/pitch and the starting distance.</p></div>
+<div class="api" id="camera_init_isometric"><h4><code>camera_init_isometric</code></h4><pre><code>camera_init_isometric :: proc(camera: ^engine.Camera)</code></pre><p>Sets the isometric yaw/pitch and the starting distance.</p></div>
 <div class="api" id="camera_update"><h4><code>camera_update</code></h4><pre><code>camera_update :: proc(app: ^App)</code></pre><p>Zoom (wheel, +/−), cursor capture (Esc releases, left click on the game captures), mouse-look while captured (pitch clamped to −89..−10), then positions the camera behind the player. Height follows the player smoothly only while on the ground, and the camera stays above the terrain.</p></div>
 <div class="api" id="camera_set_cursor_locked"><h4><code>camera_set_cursor_locked</code></h4><pre><code>camera_set_cursor_locked :: proc(app: ^App, locked: bool)</code></pre><p>Hides and captures the cursor (or releases it). While captured, ImGui ignores the mouse. Resets mouse tracking so the camera doesn't jump.</p></div>
 <h2 id="net">Network client</h2>
-<p><span class='where'>game/net_client.odin</span>. Until the server's Welcome arrives (or with no server), the game runs offline.</p>
+<p><span class='where'>client/net_client.odin</span>. Until the server's Welcome arrives (or with no server), the game runs offline.</p>
 <div class="api" id="NetClient"><h4><code>NetClient</code><span class="tag">type</span></h4><pre><code>NetClient :: struct {
     host: ^enet.Host, peer: ^enet.Peer,
     address: string, port: int, message: string,
     status: NetStatus,   // Offline, Connecting, Connected
     welcomed: bool, player_id: u32, name: string,
-    remotes: map[u32]^Remote, remote_model: src.Model,
+    remotes: map[u32]^Remote, remote_model: engine.Model,
     latest_tick: u32, render_tick: f64,
 }</code></pre><p></p></div>
 <div class="api" id="net_init"><h4><code>net_init</code></h4><pre><code>net_init :: proc(app: ^App)</code></pre><p>Initialises ENet and the client host, and builds the blue remote-player model. Doesn't connect.</p></div>
@@ -179,7 +179,7 @@ net_shutdown    :: proc(app: ^App)
 lerp_angle      :: proc(a, b, t: f32) -&gt; f32</code></pre><p>Back to offline play (drops remote players and pending inputs); the status line shown in the Multiplayer panel; shutdown; blending angles the short way round.</p></div>
 <span id='net_remove_remote'></span>
 <h2 id="ui">ImGui panels</h2>
-<p><span class='where'>game/editor_ui.odin</span>. Developer overlay built with odin-imgui (<code>im</code>).</p>
+<p><span class='where'>client/editor_ui.odin</span>. Developer overlay built with odin-imgui (<code>im</code>).</p>
 <div class="api" id="ui_draw"><h4><code>ui_draw</code></h4><pre><code>ui_draw :: proc(app: ^App)</code></pre><p>Starts the ImGui frame, draws the panels (Stats, Multiplayer) and renders. Add calls to new panels here.</p></div>
 <div class="api" id="ui_init"><h4><code>ui_init</code></h4><pre><code>ui_init :: proc()</code></pre><p>Creates the ImGui context (docking, keyboard/gamepad navigation).</p></div>
 <div class="api" id="draw_stats_panel"><h4><code>draw_stats_panel</code></h4><pre><code>draw_stats_panel :: proc(app: ^App)</code></pre><p>FPS, camera and player position, entity counts, network status, speed and camera sliders, render distance, chunk counts, world seed. Speed and seed are disabled while online.</p></div>
@@ -187,7 +187,7 @@ lerp_angle      :: proc(a, b, t: f32) -&gt; f32</code></pre><p>Back to offline p
 ui_multiplayer_defaults :: proc(host: string, port: int, name: string)</code></pre><p>Host/port/name fields with Connect, Cancel and Disconnect; defaults come from the command line.</p></div>
 <div class="api" id="draw_hierarchy_panel"><h4><code>draw_hierarchy_panel, draw_inspector_panel</code><span class="tag warn">legacy</span></h4><pre><code>draw_hierarchy_panel :: proc(app: ^App)
 draw_inspector_panel :: proc(app: ^App)</code></pre><p>Entity list and a position editor for the selected entity. Currently not called.</p></div>
-<footer>Schnell developer documentation. Generated from the code in <code>game/</code>, <code>sim/</code>, <code>src/</code> and <code>server/</code>; when you change a public procedure, update its entry here.</footer>
+<footer>Schnell developer documentation. Generated from the code in <code>client/</code>, <code>sim/</code>, <code>engine/</code> and <code>server/</code>; when you change a public procedure, update its entry here.</footer>
 </main>
 </div>
 </body>

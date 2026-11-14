@@ -47,7 +47,7 @@ footer{color:var(--muted);font-size:13px;border-top:1px solid var(--line);paddin
 </style>
 </head>
 <body>
-<header><div class="bar"><a class="brand" href="index.html">Schnell</a><nav><a href="index.html">Overview</a><a href="sim.html">sim/</a><a href="game.html">game/</a><a href="src.html">src/</a><a href="server.html" class=on>server/ &amp; network</a><a href="guides.html">How-to guides</a></nav></div></header>
+<header><div class="bar"><a class="brand" href="index.html">Schnell</a><nav><a href="index.html">Overview</a><a href="sim.html">sim/</a><a href="client.html">client/</a><a href="engine.html">engine/</a><a href="server.html" class=on>server/ &amp; network</a><a href="guides.html">How-to guides</a></nav></div></header>
 <div class="wrap">
 <aside><a class="grp" href="#options">Command line</a><a class="grp" href="#types">Types</a><a class="grp" href="#procs">Procedures</a><a class="grp" href="#protocol-flow">Protocol flow</a><a class="grp" href="#loadtest">Load testing</a><a class="grp" href="#deploy">Deployment (Docker, Fly.io)</a></aside>
 <main>
@@ -101,7 +101,7 @@ write_saves     :: proc(s: ^Server)</code></pre><p>Positions by name in <code>pl
 <pre><code>docker build -t schnell-server .
 docker run -d -p 7777:7777/udp -p 8080:8080 -v schnell-data:/data schnell-server
 # docs: http://localhost:8080/docs/</code></pre>
-<footer>Schnell developer documentation. Generated from the code in <code>game/</code>, <code>sim/</code>, <code>src/</code> and <code>server/</code>; when you change a public procedure, update its entry here.</footer>
+<footer>Schnell developer documentation. Generated from the code in <code>client/</code>, <code>sim/</code>, <code>engine/</code> and <code>server/</code>; when you change a public procedure, update its entry here.</footer>
 </main>
 </div>
 </body>

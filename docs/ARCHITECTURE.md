@@ -7,12 +7,12 @@ This document explains what each top-level module is for, how data moves between
 ## Modules at a glance
 
 ```
-main.odin            entry point: window, OpenGL context, frame loop → calls into game/
-game/                the client: rendering, meshing, input, camera, UI, ECS, networking client
+main.odin            entry point: window, OpenGL context, frame loop → calls into client/
+client/                the client: rendering, meshing, input, camera, UI, ECS, networking client
 sim/                 shared simulation: world data, generation, player movement, wire protocol
 server/              headless authoritative server (its own executable)
 tools/loadtest/      bot load tester for the server (its own executable)
-src/                 small engine layer: window, shaders, models, renderer, camera math, input
+engine/                 small engine layer: window, shaders, models, renderer, camera math, input
 odecs/               ECS library (git submodule)
 odin-imgui/          Dear ImGui bindings (git submodule; build the static library with build.py)
 ```
@@ -20,15 +20,15 @@ odin-imgui/          Dear ImGui bindings (git submodule; build the static librar
 ### Dependency rules
 
 ```
-main.odin ──▶ game ──▶ src
-               │ └──▶ odecs, odin-imgui
-               └────▶ sim ◀──── server
+main.odin ──▶ client ──▶ engine
+               │   └──▶ odecs, odin-imgui
+               └──────▶ sim ◀──── server
 ```
 
-- **`sim/` must never import OpenGL, GLFW, ImGui, odecs, or `src/`** (except the pure `src/noise`). The server builds `sim` without a window, so any graphics import there breaks the server build. You can check this with `odin check sim -no-entry-point`.
+- **`sim/` must never import OpenGL, GLFW, ImGui, odecs, or `engine/`** (except the pure `engine/noise`). The server builds `sim` without a window, so any graphics import there breaks the server build. You can check this with `odin check sim -no-entry-point`.
 - `server/` imports only `sim/` and `vendor:ENet`.
-- `src/` knows nothing about the game. It wraps OpenGL and GLFW.
-- `game/` connects everything together.
+- `engine/` knows nothing about the game. It wraps OpenGL and GLFW.
+- `client/` connects everything together.
 
 ## `main.odin`
 
@@ -40,7 +40,7 @@ platform_poll_events → game_update → game_draw → SwapBuffers → free_all(
 
 The temp allocator is cleared every frame, so anything allocated with `context.temp_allocator` is only valid for that frame.
 
-## `src/`: engine layer
+## `engine/`: engine layer
 
 | File | Purpose |
 |---|---|
@@ -58,7 +58,7 @@ The temp allocator is cleared every frame, so anything allocated with `context.t
 
 **Vertex format:** every mesh is 9 floats per vertex: position (3), normal (3), colour (3). There are no textures. Colour, including baked ambient occlusion, is per vertex.
 
-**Renderer gotcha:** queued draws use whichever shader is current when `renderer_flush` runs. Before you change the shader or GL state (culling, blending) between groups of draws, call `src.renderer_flush()`.
+**Renderer gotcha:** queued draws use whichever shader is current when `renderer_flush` runs. Before you change the shader or GL state (culling, blending) between groups of draws, call `engine.renderer_flush()`.
 
 ## `sim/`: shared simulation
 
@@ -95,7 +95,7 @@ Every random choice uses the chunk-seeded generator. Never use unseeded `rand` i
 
 One call advances one tick of `TICK_DT` (1/60 s): horizontal movement with step-up and wall checks, then jumping, gravity and ground snapping. Movement into chunks that haven't been generated yet is blocked. Call `terrain_ensure_around(t, position)` before simulating.
 
-## `game/`: the client
+## `client/`: the client
 
 | File | Purpose |
 |---|---|
@@ -212,7 +212,7 @@ The **Multiplayer** panel in the game can also connect and disconnect. `server.b
 
 ### A new block type
 1. Add it to `BlockID` in `sim/voxel_grid.odin`.
-2. Give it a colour in `block_color` in `game/greedy_mesh.odin`. Odin's `switch` statements must cover every enum value, so the compiler tells you if you forget.
+2. Give it a colour in `block_color` in `client/greedy_mesh.odin`. Odin's `switch` statements must cover every enum value, so the compiler tells you if you forget.
 3. If the player should walk through it the way they wade through water, update `voxel_get_ground` (collision) and `is_occluder` (ambient occlusion).
 
 ### A new biome
@@ -231,7 +231,7 @@ The **Multiplayer** panel in the game can also connect and disconnect. `server.b
 - **A model**, without collision: add a spawn list to `sim.Chunk`, fill it in `chunk_build`, and create entities for it in `chunk_mesh`. Keep their IDs in `ChunkRender` so `chunk_unload` can remove them.
 
 ### A new kind of entity
-1. Add a tag or data component in `game/game_components/`.
+1. Add a tag or data component in `client/game_components/`.
 2. Create entities with `ecs.add_entity(app.world, components.Position{...}, components.Model{...}, YourTag{...})`, and keep their IDs if you'll need to remove them.
 3. Give them their own draw query in `game_draw`, or let them fall through to the "everything else" query. If you add a draw query, exclude your tag from the other queries with `ecs.none(...)`.
 4. Remove them by ID (`ecs.remove_entity`) when they go away.
@@ -240,12 +240,12 @@ The **Multiplayer** panel in the game can also connect and disconnect. `server.b
 1. **Logic** that both sides need goes in `sim/` (pure and deterministic).
 2. **A message:** add a `MsgType` value and a `#packed` struct in `sim/protocol.odin`, and raise `PROTOCOL_VERSION` so old clients are rejected. Use the reliable channel for events that must arrive (block edits, chat), and the unreliable one for frequent state that newer data replaces.
 3. **Server:** handle it in `handle_message` (`server/main.odin`), check that it's allowed, and apply it. Either broadcast the result or add it to the snapshot.
-4. **Client:** send it from the relevant game code with `net_send`, and handle the server's reply in `net_handle_message` (`game/net_client.odin`).
+4. **Client:** send it from the relevant game code with `net_send`, and handle the server's reply in `net_handle_message` (`client/net_client.odin`).
 5. To save it, extend the server's save data (`remember_player`, `write_saves`). The world itself never needs saving: it regenerates from the seed, so only save *changes* to it.
 
 ### A shader uniform or a new render pass
-- Set uniforms after `src.use_shader` in `game_draw` (`shader_load_uniform_*`).
-- For a pass with different GL state, call `src.renderer_flush()` first, change the state through a `src/` helper (keep `gl.` calls out of `game/`), queue the draws, flush, then restore the state.
+- Set uniforms after `engine.use_shader` in `game_draw` (`shader_load_uniform_*`).
+- For a pass with different GL state, call `engine.renderer_flush()` first, change the state through a `engine/` helper (keep `gl.` calls out of `client/`), queue the draws, flush, then restore the state.
 
 ### A UI panel
-Write `draw_<name>_panel(app)` in `game/editor_ui.odin` using `im.Begin` / `im.End`, and call it from `ui_draw`. Movement ignores the keyboard while ImGui has focus (`WantCaptureKeyboard`), so text fields are safe to type in.
+Write `draw_<name>_panel(app)` in `client/editor_ui.odin` using `im.Begin` / `im.End`, and call it from `ui_draw`. Movement ignores the keyboard while ImGui has focus (`WantCaptureKeyboard`), so text fields are safe to type in.

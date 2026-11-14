@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Schnell docs: src/</title>
+<title>Schnell docs: engine/</title>
 <style>
 :root{--bg:#fbfaf7;--fg:#1d1d1f;--muted:#5d5d66;--line:#e3e1db;--card:#ffffff;--accent:#2f5d50;--code:#f2f0ea;--tag:#e8efe9;--warn:#fff4dc;--warnline:#e9c46a}
 @media (prefers-color-scheme:dark){:root{--bg:#16171a;--fg:#e8e6e1;--muted:#a3a3ad;--line:#2c2e33;--card:#1d1f23;--accent:#8fc1ae;--code:#25272c;--tag:#233029;--warn:#2d2718;--warnline:#8a6d1f}}
@@ -47,13 +47,13 @@ footer{color:var(--muted);font-size:13px;border-top:1px solid var(--line);paddin
 </style>
 </head>
 <body>
-<header><div class="bar"><a class="brand" href="index.html">Schnell</a><nav><a href="index.html">Overview</a><a href="sim.html">sim/</a><a href="game.html">game/</a><a href="src.html" class=on>src/</a><a href="server.html">server/ &amp; network</a><a href="guides.html">How-to guides</a></nav></div></header>
+<header><div class="bar"><a class="brand" href="index.html">Schnell</a><nav><a href="index.html">Overview</a><a href="sim.html">sim/</a><a href="client.html">client/</a><a href="engine.html" class=on>engine/</a><a href="server.html">server/ &amp; network</a><a href="guides.html">How-to guides</a></nav></div></header>
 <div class="wrap">
 <aside><a class="grp" href="#window">Window and platform</a><a class="grp" href="#render">Renderer, models and shaders</a><a class="grp" href="#camera">Camera math</a><a class="grp" href="#input">Input</a><a class="grp" href="#util">Signals, colour, components</a><a class="grp" href="#loaders">MagicaVoxel loader</a><a class="grp" href="#noise">Worley noise</a></aside>
 <main>
-<h1>src/: engine layer</h1>
-<p>A small layer over GLFW and OpenGL 4.1 used by the client. <code>src/noise</code> and <code>src/loaders</code> have no graphics and are also used by <code>sim</code>.</p>
-<div class="note">Keep <code>gl.</code> and <code>glfw.</code> calls inside <code>src/</code> where possible. That's what would make another renderer (WebGL, WebGPU) a change to <code>src/</code> only.</div>
+<h1>engine/: engine layer</h1>
+<p>A small layer over GLFW and OpenGL 4.1 used by the client. <code>engine/noise</code> and <code>engine/loaders</code> have no graphics and are also used by <code>sim</code>.</p>
+<div class="note">Keep <code>gl.</code> and <code>glfw.</code> calls inside <code>engine/</code> where possible. That's what would make another renderer (WebGL, WebGPU) a change to <code>engine/</code> only.</div>
 <h2 id="window">Window and platform</h2>
 <div class="api" id="create_window"><h4><code>Window, create_window</code></h4><pre><code>Window :: struct { handle: glfw.WindowHandle, width, height: u64 }
 create_window :: proc(width: u64, height: u64, title: cstring) -&gt; ^Window</code></pre><p>Creates a GLFW window with an OpenGL 4.1 core context.</p></div>
@@ -81,8 +81,8 @@ shader_load_uniform_float  :: proc(s: Shader, name: string, f: f32)</code></pre>
 <div class="api" id="RenderCommand"><h4><code>RenderCommand, renderer_init, renderer_draw</code><span class="tag warn">internal</span></h4><pre><code>RenderCommand :: struct { model: Model, transform: matrix[4,4]f32, shader: Shader }
 renderer_init :: proc() // loads GL function pointers (main.odin does this itself)
 renderer_draw :: proc(m: Model) // empty</code></pre><p></p></div>
-<div class="api" id="texture_init"><h4><code>texture_init</code><span class="tag warn">placeholder</span></h4><pre><code>texture_init :: proc()</code></pre><p>Empty stub in <code>src/texture.odin</code>, reserved for texture support (needed for a game UI).</p></div>
-<p>Shaders (<code>game/shaders/</code>): <code>vertex.glsl</code> takes <code>uModel</code>, <code>uView</code>, <code>uProjection</code>; <code>fragment.glsl</code> takes <code>uLightDir</code>, <code>uLightColor</code>, <code>uAmbientColor</code>, <code>uFogColor</code>, <code>uFogCenter</code>, <code>uFogStart</code>, <code>uFogEnd</code>.</p>
+<div class="api" id="texture_init"><h4><code>texture_init</code><span class="tag warn">placeholder</span></h4><pre><code>texture_init :: proc()</code></pre><p>Empty stub in <code>engine/texture.odin</code>, reserved for texture support (needed for a game UI).</p></div>
+<p>Shaders (<code>client/shaders/</code>): <code>vertex.glsl</code> takes <code>uModel</code>, <code>uView</code>, <code>uProjection</code>; <code>fragment.glsl</code> takes <code>uLightDir</code>, <code>uLightColor</code>, <code>uAmbientColor</code>, <code>uFogColor</code>, <code>uFogCenter</code>, <code>uFogStart</code>, <code>uFogEnd</code>.</p>
 <h2 id="camera">Camera math</h2>
 <div class="api" id="Camera"><h4><code>Camera</code><span class="tag">type</span></h4><pre><code>Camera :: struct {
     window_handle: glfw.WindowHandle,
@@ -96,7 +96,7 @@ camera_view         :: proc(c: Camera) -&gt; matrix[4, 4]f32
 camera_projection   :: proc(c: Camera) -&gt; matrix[4, 4]f32 // perspective, fov degrees</code></pre><p></p></div>
 <h2 id="input">Input</h2>
 <div class="api" id="is_key_down"><h4><code>is_key_down, is_mouse_down</code></h4><pre><code>input.is_key_down   :: proc(window: glfw.WindowHandle, key: i32) -&gt; bool
-input.is_mouse_down :: proc(window: glfw.WindowHandle, button: i32) -&gt; bool</code></pre><p>Whether a key / mouse button is held right now (polling). Key codes are <code>input.KEY_*</code> (GLFW codes, <code>src/input/keys.odin</code>); mouse buttons are <code>glfw.MOUSE_BUTTON_*</code>. There's no pressed-this-frame helper yet: keep the previous state yourself for toggles.</p></div>
+input.is_mouse_down :: proc(window: glfw.WindowHandle, button: i32) -&gt; bool</code></pre><p>Whether a key / mouse button is held right now (polling). Key codes are <code>input.KEY_*</code> (GLFW codes, <code>engine/input/keys.odin</code>); mouse buttons are <code>glfw.MOUSE_BUTTON_*</code>. There's no pressed-this-frame helper yet: keep the previous state yourself for toggles.</p></div>
 <p>Before reading game input, respect ImGui: skip mouse input when <code>im.GetIO().WantCaptureMouse</code> and keyboard input when <code>WantCaptureKeyboard</code>.</p>
 <h2 id="util">Signals, colour, components</h2>
 <div class="api" id="Signal"><h4><code>Signal</code></h4><pre><code>Signal :: struct($T: typeid) { listeners: [dynamic]proc(T) }
@@ -105,9 +105,9 @@ signal_emit           :: proc(sig: ^Signal($T), data: T)
 signal_disconnect_all :: proc(sig: ^Signal($T))</code></pre><p>A tiny event type: connect listeners, emit to all of them synchronously. Listeners are plain procedures (no captures), so pass what they need in <code>T</code>.</p></div>
 <div class="api" id="Color"><h4><code>Color</code><span class="tag">type</span></h4><pre><code>Color :: struct { r, g, b, a: f32 }</code></pre><p></p></div>
 <div class="api" id="components"><h4><code>components.Position, components.Model</code></h4><pre><code>Position :: struct { x, y, z: f32 }
-Model    :: struct { value: src.Model }</code></pre><p>Shared ECS components (<code>src/components</code>).</p></div>
+Model    :: struct { value: engine.Model }</code></pre><p>Shared ECS components (<code>engine/components</code>).</p></div>
 <h2 id="loaders">MagicaVoxel loader</h2>
-<p><span class='where'>src/loaders/vox_loader.odin</span> (package <code>vox_loader</code>). No graphics; usable from <code>sim</code>.</p>
+<p><span class='where'>engine/loaders/vox_loader.odin</span> (package <code>vox_loader</code>). No graphics; usable from <code>sim</code>.</p>
 <div class="api" id="load_from_data"><h4><code>load_from_data, load_from_file</code></h4><pre><code>load_from_data :: proc(data: []u8, allocator := context.allocator) -&gt; (result: Vox, ok: bool)
 load_from_file :: proc(file: string, allocator := context.allocator) -&gt; (Vox, bool)</code></pre><p>Parses a <code>.vox</code> file: models (size + voxels), palette (rotated so <code>palette[color_index]</code> is right) and materials. Prefer <code>load_from_data(#load(...))</code> so the file is embedded. Free each <code>model.voxels</code> and <code>models</code> when done.</p></div>
 <div class="api" id="Vox"><h4><code>Vox, Model, Voxel, Palette</code><span class="tag">type</span></h4><pre><code>Vox     :: struct { header: Header, models: []Model, palette: Palette, material_palette: Material_Palette }
@@ -117,7 +117,7 @@ Palette :: [256]Color8                               // Color8 :: [4]u8 (RGBA)</
 <h2 id="noise">Worley noise</h2>
 <div class="api" id="worley_cell_point"><h4><code>worley_cell_point, worley_noise_2d</code></h4><pre><code>noise.worley_cell_point :: proc(cell_x, cell_z: int, seed: int) -&gt; [2]f32
 noise.worley_noise_2d   :: proc(x, z: f32, seed: int) -&gt; f32</code></pre><p>The random feature point of a cell, and the distance to the nearest one. Biome regions are Worley cells.</p></div>
-<footer>Schnell developer documentation. Generated from the code in <code>game/</code>, <code>sim/</code>, <code>src/</code> and <code>server/</code>; when you change a public procedure, update its entry here.</footer>
+<footer>Schnell developer documentation. Generated from the code in <code>client/</code>, <code>sim/</code>, <code>engine/</code> and <code>server/</code>; when you change a public procedure, update its entry here.</footer>
 </main>
 </div>
 </body>
