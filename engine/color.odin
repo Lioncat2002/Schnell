@@ -1,4 +1,4 @@
-package src
+package engine
 
 Color :: struct {
     r: f32,

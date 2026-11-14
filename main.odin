@@ -6,10 +6,10 @@ import "core:math/linalg"
 import gl "vendor:OpenGL"
 import "vendor:glfw"
 
-import "game"
-import "src"
+import "client"
+import "engine"
 
-app: game.App
+app: client.App
 
 framebuffer_size_callback :: proc "c" (window: glfw.WindowHandle, width, height: i32) {
     gl.Viewport(0, 0, width, height)
@@ -21,9 +21,9 @@ framebuffer_size_callback :: proc "c" (window: glfw.WindowHandle, width, height:
 }
 
 main :: proc() {
-	src.platform_init()
+	engine.platform_init()
 
-	window := src.create_window(800, 600, "Odin OpenGL Window")
+	window := engine.create_window(800, 600, "Odin OpenGL Window")
 	assert(window != nil)
 	defer glfw.DestroyWindow(window.handle)
 	glfw.MakeContextCurrent(window.handle)
@@ -37,7 +37,7 @@ main :: proc() {
 	gl.Enable(gl.DEPTH_TEST)
 
 
-	app = game.App {
+	app = client.App {
 		width         = f32(w),
 		height        = f32(h),
 		window_handle = window.handle,
@@ -45,7 +45,7 @@ main :: proc() {
 
 	glfw.SetFramebufferSizeCallback(window.handle, framebuffer_size_callback)
 
-	game.game_init(&app)
+	client.game_init(&app)
 
 	prev_time := glfw.GetTime()
 
@@ -57,21 +57,21 @@ main :: proc() {
 		dt := f32(curr_time - prev_time)
 		prev_time = curr_time
 
-		src.platform_poll_events()
+		engine.platform_poll_events()
 
 		app.dt = dt
-		game.game_update(&app)
+		client.game_update(&app)
 
 
 
 
-		game.game_draw(&app)
+		client.game_draw(&app)
 
 
 		glfw.SwapBuffers(window.handle)
 		free_all(context.temp_allocator) // uniform names etc. are allocated per frame
 	}
 
-	game.game_shutdown(&app)
-	src.platform_shutdown()
+	client.game_shutdown(&app)
+	engine.platform_shutdown()
 }

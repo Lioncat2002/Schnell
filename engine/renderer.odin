@@ -1,4 +1,4 @@
-package src
+package engine
 import gl "vendor:OpenGL"
 import "vendor:glfw"
 

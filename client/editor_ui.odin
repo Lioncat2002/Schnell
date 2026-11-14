@@ -1,9 +1,9 @@
-package game
-import "../src"
+package client
+import "../engine"
 import im "../odin-imgui"
 import "../odin-imgui/imgui_impl_glfw"
 import "../odin-imgui/imgui_impl_opengl3"
-import "../src/components"
+import "../engine/components"
 import ecs "../odecs/src"
 import "core:fmt"
 import "../sim"
@@ -158,7 +158,7 @@ draw_stats_panel :: proc(app: ^App) {
     im.SliderInt("Seed", &app.seed, 0, 1000)
 
     if prev_seed != app.seed {
-        src.signal_emit(&app.noise_switch_event, NoiseSwitchEvent{"Noise switch button clicked!", app})
+        engine.signal_emit(&app.noise_switch_event, NoiseSwitchEvent{"Noise switch button clicked!", app})
     }
 
     im.EndDisabled()

@@ -1,6 +1,6 @@
 package sim
 
-import "../src/noise"
+import "../engine/noise"
 import "core:math"
 import "core:math/linalg"
 BiomeType :: enum u8 { Plains, Desert, Forest, Tundra, Swamp, Ocean }

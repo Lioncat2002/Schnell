@@ -1,6 +1,6 @@
 package sim
 
-import vox "../src/loaders"
+import vox "../engine/loaders"
 
 // buildings made in MagicaVoxel, stamped into the chunk blocks so they collide on client and server.
 // a building can cross chunk borders: every chunk it overlaps stamps its own part. that only works
@@ -28,7 +28,7 @@ StructurePlacement :: struct {
 STRUCTURE_FILES := [?]struct {
 	name: string,
 	data: []u8,
-}{{"shop1", #load("../game/res/shop1.vox")}}
+}{{"shop1", #load("../client/res/shop1.vox")}}
 
 structure_templates: [dynamic]StructureTemplate
 structure_placements: [dynamic]StructurePlacement

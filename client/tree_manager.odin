@@ -1,4 +1,4 @@
-package game
+package client
 import "core:image/png"
 import "vendor:cgltf"
 import "core:fmt"

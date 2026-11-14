@@ -1,9 +1,9 @@
-# keep the build context small: the server image only needs server/, sim/, src/, game/res and docs/
+# keep the build context small: the server image only needs server/, sim/, engine/, client/res and docs/
 .git
 odin-imgui
 odecs
-game
-!game/res
+client
+!client/res
 tools
 *.bin
 players.json

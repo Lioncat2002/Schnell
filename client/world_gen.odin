@@ -1,11 +1,11 @@
-package game
+package client
 
 import "core:math"
 import "core:slice"
 import "core:time"
-import "../src"
+import "../engine"
 import ecs "../odecs/src"
-import "../src/components"
+import "../engine/components"
 import "game_components"
 import "../sim"
 
@@ -20,7 +20,7 @@ MAX_CHUNKS_IN_FLIGHT  :: 32 // chunk requests queued for the workers at once; ke
 
 // the game's GPU side of a chunk
 ChunkRender :: struct {
-	model:  src.Model,    // zero when the chunk has no faces
+	model:  engine.Model,    // zero when the chunk has no faces
 	entity: ecs.EntityID, // the chunk's mesh entity (Position, Model, TerrainChunk); only exists when model does
 }
 
@@ -106,7 +106,7 @@ chunk_unload :: proc(app: ^App, coord: [2]int) {
 	if r, ok := app.streaming.render[coord]; ok {
 		if r.model.VAO != 0 {
 			ecs.remove_entity(app.world, r.entity) // by id, so only this chunk's entity goes
-			src.model_destroy(&r.model)
+			engine.model_destroy(&r.model)
 		}
 		free(r)
 		delete_key(&app.streaming.render, coord)
@@ -151,7 +151,7 @@ chunk_mesh :: proc(app: ^App, coord: [2]int) {
 		defer delete(mesh.vertices)
 		defer delete(mesh.indices)
 		if len(mesh.indices) > 0 {
-			r.model = src.model_init(mesh.vertices, mesh.indices)
+			r.model = engine.model_init(mesh.vertices, mesh.indices)
 			r.entity = ecs.add_entity(app.world,
 				components.Position{c.origin.x, c.origin.y, c.origin.z},
 				components.Model{r.model},

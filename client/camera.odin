@@ -1,9 +1,9 @@
-package game
+package client
 
 import im "../odin-imgui"
 import "../sim"
-import "../src"
-import "../src/input"
+import "../engine"
+import "../engine/input"
 import "core:math"
 import "vendor:glfw"
 
@@ -30,7 +30,7 @@ orbit: struct {
 // so the hidden cursor can't click panels
 camera_set_cursor_locked :: proc(app: ^App, locked: bool) {
 	orbit.cursor_locked = locked
-	src.set_cursor_locked(app.window_handle, locked)
+	engine.set_cursor_locked(app.window_handle, locked)
 
 	io := im.GetIO()
 	if locked do io.ConfigFlags += {.NoMouse}
@@ -41,7 +41,7 @@ camera_set_cursor_locked :: proc(app: ^App, locked: bool) {
 	orbit.last_mouse = {mx, my}
 }
 
-camera_init_isometric :: proc(camera: ^src.Camera) {
+camera_init_isometric :: proc(camera: ^engine.Camera) {
 	camera.yaw = ISO_YAW
 	camera.pitch = ISO_PITCH
 	orbit.distance = 20
@@ -91,7 +91,7 @@ camera_update :: proc(app: ^App) {
 	camera.yaw = math.mod(camera.yaw + 360, 360) // keep it in the UI slider's range
 	camera.pitch = clamp(camera.pitch, -89, -10)
 
-	src.camera_update_front(camera)
+	engine.camera_update_front(camera)
 
 	// sit behind the player, looking at the middle of the cube
 	player_pos := player_render_position(app)

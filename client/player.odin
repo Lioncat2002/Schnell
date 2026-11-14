@@ -1,10 +1,10 @@
-package game
+package client
 
 import "core:math/linalg"
-import "../src"
-import "../src/input"
+import "../engine"
+import "../engine/input"
 import ecs "../odecs/src"
-import "../src/components"
+import "../engine/components"
 import "game_components"
 import "../sim"
 import im "../odin-imgui"
@@ -34,7 +34,7 @@ player_init :: proc(app: ^App) {
 	app.local.state = {position = {0.5, 0, 0.5}, speed = sim.PLAYER_SPEED}
 	app.player_entity = ecs.add_entity(app.world,
 		components.Position{0.5, 0, 0.5},
-		components.Model{src.model_init(mesh.vertices, mesh.indices)},
+		components.Model{engine.model_init(mesh.vertices, mesh.indices)},
 		game_components.Facing{},
 		game_components.LocalPlayer{},
 	)

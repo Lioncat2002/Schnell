@@ -1,4 +1,4 @@
-package src
+package engine
 
 Signal :: struct($T: typeid) {
     listeners: [dynamic]proc(T),

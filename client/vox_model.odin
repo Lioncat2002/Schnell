@@ -1,6 +1,6 @@
-package game
+package client
 
-import vox "../src/loaders"
+import vox "../engine/loaders"
 
 // turns the first model of a MagicaVoxel file into a mesh at voxel_size world units per voxel.
 // the base of the model sits at y=0, centered on the middle of its bottom layer (the trunk for a tree),

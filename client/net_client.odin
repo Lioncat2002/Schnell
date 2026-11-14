@@ -1,13 +1,13 @@
-package game
+package client
 
 import "core:fmt"
 import "core:math"
 import "core:math/linalg"
 import "core:strings"
 import enet "vendor:ENet"
-import "../src"
+import "../engine"
 import ecs "../odecs/src"
-import "../src/components"
+import "../engine/components"
 import "game_components"
 import "../sim"
 
@@ -44,7 +44,7 @@ NetClient :: struct {
 	player_id:    u32,
 	name:         string,
 	remotes:      map[u32]^Remote,
-	remote_model: src.Model,
+	remote_model: engine.Model,
 	latest_tick:  u32, // newest snapshot
 	render_tick:  f64, // the server time remote players are drawn at
 }
@@ -54,7 +54,7 @@ net_init :: proc(app: ^App) {
 	n := &app.net
 
 	mesh := player_cube_mesh({0.2, 0.45, 0.9}, {0.6, 0.85, 1.0}) // other players are blue
-	n.remote_model = src.model_init(mesh.vertices, mesh.indices)
+	n.remote_model = engine.model_init(mesh.vertices, mesh.indices)
 	delete(mesh.vertices)
 	delete(mesh.indices)
 

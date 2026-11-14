@@ -1,6 +1,6 @@
 # Schnell game server.
 #
-# build (from the repository root, so the image can see sim/ and src/):
+# build (from the repository root, so the image can see sim/ and engine/):
 #   docker build -t schnell-server .
 # run (players.json is kept in the volume; the developer docs are served on http://localhost:8080/docs/):
 #   docker run -d --name schnell -p 7777:7777/udp -p 8080:8080 -v schnell-data:/data schnell-server
@@ -24,12 +24,12 @@ RUN mkdir -p /opt/odin \
 ENV PATH="/opt/odin:${PATH}"
 
 WORKDIR /src
-# only what the server imports: server -> sim -> src/noise, src/loaders
+# only what the server imports: server -> sim -> engine/noise, engine/loaders
 COPY server ./server
 COPY sim ./sim
-COPY src ./src
+COPY engine ./engine
 # .vox buildings are embedded into the server (sim/structures.odin)
-COPY game/res ./game/res
+COPY client/res ./client/res
 # odin (LLVM) writes its object file next to -out, so the folder has to exist first
 RUN mkdir -p /out && odin build server -o:speed -out:/out/schnell-server
 
