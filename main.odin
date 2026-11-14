@@ -4,14 +4,13 @@ package main
 import "core:math"
 import "core:math/linalg"
 import gl "vendor:OpenGL"
-import "vendor:glfw"
 
 import "client"
 import "engine"
 
 app: client.App
 
-framebuffer_size_callback :: proc "c" (window: glfw.WindowHandle, width, height: i32) {
+on_window_resize :: proc(window: ^engine.Window, width, height: i32) {
     gl.Viewport(0, 0, width, height)
     app.width = f32(width)
     app.height = f32(height)
@@ -25,14 +24,12 @@ main :: proc() {
 
 	window := engine.create_window(800, 600, "Odin OpenGL Window")
 	assert(window != nil)
-	defer glfw.DestroyWindow(window.handle)
-	glfw.MakeContextCurrent(window.handle)
-	glfw.SwapInterval(1) // vsync
-	// opengl function ptrs
-	gl.load_up_to(4, 1, glfw.gl_set_proc_address)
-	glfw.MaximizeWindow(window.handle)
+	defer engine.destroy_window(window)
+	engine.window_make_current(window) // vsync on
+	engine.renderer_init() // opengl function ptrs
+	engine.window_maximize(window)
 
-	w, h := glfw.GetFramebufferSize(window.handle)
+	w, h := engine.window_framebuffer_size(window)
 	gl.Viewport(0, 0, w, h)
 	gl.Enable(gl.DEPTH_TEST)
 
@@ -40,20 +37,20 @@ main :: proc() {
 	app = client.App {
 		width         = f32(w),
 		height        = f32(h),
-		window_handle = window.handle,
+		window        = window^,
 	}
 
-	glfw.SetFramebufferSizeCallback(window.handle, framebuffer_size_callback)
+	engine.window_set_resize_callback(window, on_window_resize)
 
 	client.game_init(&app)
 
-	prev_time := glfw.GetTime()
+	prev_time := engine.get_time()
 
 	gl.Enable(gl.CULL_FACE)
 	gl.CullFace(gl.BACK)
 
-	for !glfw.WindowShouldClose(window.handle) {
-		curr_time := glfw.GetTime()
+	for !engine.window_should_close(window) {
+		curr_time := engine.get_time()
 		dt := f32(curr_time - prev_time)
 		prev_time = curr_time
 
@@ -62,13 +59,10 @@ main :: proc() {
 		app.dt = dt
 		client.game_update(&app)
 
-
-
-
 		client.game_draw(&app)
 
 
-		glfw.SwapBuffers(window.handle)
+		engine.window_swap_buffers(window)
 		free_all(context.temp_allocator) // uniform names etc. are allocated per frame
 	}
 

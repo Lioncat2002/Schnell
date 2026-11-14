@@ -30,15 +30,14 @@ orbit: struct {
 // so the hidden cursor can't click panels
 camera_set_cursor_locked :: proc(app: ^App, locked: bool) {
 	orbit.cursor_locked = locked
-	engine.set_cursor_locked(app.window_handle, locked)
+	engine.set_cursor_locked(&app.window, locked)
 
 	io := im.GetIO()
 	if locked do io.ConfigFlags += {.NoMouse}
 	else do io.ConfigFlags -= {.NoMouse}
 
 	// the cursor jumps when the mode changes; start measuring movement from where it is now
-	mx, my := glfw.GetCursorPos(app.window_handle)
-	orbit.last_mouse = {mx, my}
+	orbit.last_mouse = engine.get_cursor_pos(&app.window)
 }
 
 camera_init_isometric :: proc(camera: ^engine.Camera) {
@@ -60,25 +59,24 @@ camera_update :: proc(app: ^App) {
 	}
 	if !io.WantCaptureKeyboard {
 		zoom_in :=
-			input.is_key_down(camera.window_handle, input.KEY_EQUAL) ||
-			input.is_key_down(camera.window_handle, input.KEY_KP_ADD)
+			input.is_key_down(&camera.window, input.KEY_EQUAL) ||
+			input.is_key_down(&camera.window, input.KEY_KP_ADD)
 		zoom_out :=
-			input.is_key_down(camera.window_handle, input.KEY_MINUS) ||
-			input.is_key_down(camera.window_handle, input.KEY_KP_SUBTRACT)
+			input.is_key_down(&camera.window, input.KEY_MINUS) ||
+			input.is_key_down(&camera.window, input.KEY_KP_SUBTRACT)
 		if zoom_in do orbit.distance /= math.pow(f32(CAMERA_ZOOM_KEY_SPEED), app.dt)
 		if zoom_out do orbit.distance *= math.pow(f32(CAMERA_ZOOM_KEY_SPEED), app.dt)
 	}
 	orbit.distance = clamp(orbit.distance, CAMERA_MIN_DISTANCE, CAMERA_MAX_DISTANCE)
 
 	// Esc releases the cursor; clicking into the game (not on a panel) captures it again
-	if orbit.cursor_locked && input.is_key_down(camera.window_handle, input.KEY_ESCAPE) {
+	if orbit.cursor_locked && input.is_key_down(&camera.window, input.KEY_ESCAPE) {
 		camera_set_cursor_locked(app, false)
-	} else if !orbit.cursor_locked && !io.WantCaptureMouse && input.is_mouse_down(camera.window_handle, glfw.MOUSE_BUTTON_LEFT) {
+	} else if !orbit.cursor_locked && !io.WantCaptureMouse && input.is_mouse_down(&camera.window, input.MOUSE_BUTTON_LEFT) {
 		camera_set_cursor_locked(app, true)
 	}
 
-	mx, my := glfw.GetCursorPos(camera.window_handle)
-	mouse := [2]f64{mx, my}
+	mouse := engine.get_cursor_pos(&camera.window)
 	delta := mouse - orbit.last_mouse
 	orbit.last_mouse = mouse
 

@@ -27,7 +27,7 @@ App :: struct {
 	dt:             f32,
 	width:          f32,
 	height:         f32,
-	window_handle:  glfw.WindowHandle,
+	window:  engine.Window,
 	color:          engine.Color,
 	noise_switch_event:          engine.Signal(NoiseSwitchEvent),
 	seed:		   i32,
@@ -60,7 +60,7 @@ game_init :: proc(app: ^App) {
 
 	app.outline_shader = engine.shader_init(outline_vertex_shader, outline_fragment_shader)
 
-	app.camera = engine.camera_init(app.width / app.height, app.window_handle)
+	app.camera = engine.camera_init(app.width / app.height, app.window)
 	camera_init_isometric(&app.camera)
 	app.render_distance = 800
 	app.seed = 57
@@ -122,8 +122,8 @@ game_init :: proc(app: ^App) {
 	im.StyleColorsDark()
     //im.DockSpaceOverViewport();
 
-	imgui_impl_glfw.InitForOpenGL(app.window_handle, true)
-	input.install_scroll_callback(app.window_handle) // after ImGui's, which it keeps calling
+	imgui_impl_glfw.InitForOpenGL(app.window.handle, true) // ImGui's GLFW backend needs GLFW's handle
+	input.install_scroll_callback(&app.window) // after ImGui's, which it keeps calling
 	imgui_impl_opengl3.Init("#version 150")
 
 	// capture the mouse for mouse-look (after ImGui exists: locking also tells ImGui to ignore the mouse)

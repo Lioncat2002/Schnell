@@ -5,7 +5,7 @@ import "core:math/linalg"
 import "vendor:glfw"
 
 Camera :: struct {
-	window_handle: glfw.WindowHandle,
+	window: Window,
 	position:      [3]f32,
 	target:        [3]f32,
 	front:         [3]f32,
@@ -18,9 +18,9 @@ Camera :: struct {
 	speed:         f32,
 }
 
-camera_init :: proc(aspect: f32, handle: glfw.WindowHandle) -> Camera {
+camera_init :: proc(aspect: f32, handle: Window) -> Camera {
 	c := Camera {
-		window_handle = handle,
+		window = handle,
 		position      = {256, 100, 256},
 		target        = {0, 0, 0},
 		up            = {0, 1, 0},

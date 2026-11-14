@@ -97,13 +97,13 @@ player_sample_input :: proc(app: ^App) -> sim.PlayerInput {
 	right := [2]f32{-forward.y, forward.x}
 
 	move: [2]f32
-	if input.is_key_down(cam.window_handle, input.KEY_W) do move += forward
-	if input.is_key_down(cam.window_handle, input.KEY_S) do move -= forward
-	if input.is_key_down(cam.window_handle, input.KEY_D) do move += right
-	if input.is_key_down(cam.window_handle, input.KEY_A) do move -= right
+	if input.is_key_down(&cam.window, input.KEY_W) do move += forward
+	if input.is_key_down(&cam.window, input.KEY_S) do move -= forward
+	if input.is_key_down(&cam.window, input.KEY_D) do move += right
+	if input.is_key_down(&cam.window, input.KEY_A) do move -= right
 	if linalg.length(move) > 0 do move = linalg.normalize(move)
 
-	return {move = move, jump = input.is_key_down(cam.window_handle, input.KEY_SPACE)}
+	return {move = move, jump = input.is_key_down(&cam.window, input.KEY_SPACE)}
 }
 
 player_transform :: proc(facing: game_components.Facing, pos: components.Position) -> matrix[4, 4]f32 {
